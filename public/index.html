@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#161b18">
+  <title>PORT RUN — Портовый район</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23f8ae55'/%3E%3Cpath d='M4 23 14 8h6L10 23zm10 0L24 8h5L19 23z' fill='%23202420'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/game.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap mast-inner">
+      <a class="brand" href="/" aria-label="PORT RUN — главная"><i class="brand-logo" aria-hidden="true"></i><b>PORT<span>RUN</span></b></a>
+      <div class="mast-actions">
+        <span class="connection"><i id="lamp"></i><span id="connection-text">Соединение…</span></span>
+        <button id="help-open" type="button" class="quiet"><span class="help-icon" aria-hidden="true">?</span> Управление</button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="title-row">
+      <div><h1>Портовый район<span aria-hidden="true">.</span></h1>
+      <p>Открытый город. Забирайте грузы и соревнуйтесь с другими курьерами.</p></div>
+      <div class="population" aria-label="Игроков в городе"><i class="people-icon" aria-hidden="true">♟</i><b id="online-count">—</b><span>/ 10</span></div>
+    </div>
+    <div class="layout">
+      <section class="viewport" aria-label="Игровая карта">
+        <div class="canvas-wrap" id="canvas-wrap">
+          <canvas id="city" tabindex="0" aria-label="Карта города. Управляйте стрелками или WASD, пробел — тормоз, E — действие."></canvas>
+          <div class="map-label"><i></i><span id="view-label">Обзор города</span></div>
+          <div class="map-error" id="map-error" hidden>Карта недоступна <button type="button" id="reload-world">Повторить</button></div>
+          <div class="speed" id="speed-box" hidden><span id="speed">0</span><small id="speed-unit">км/ч</small></div>
+        </div>
+        <div class="stage-foot">
+          <div class="view-mode"><span class="view-bullet"></span><b id="map-status">Карта района</b></div>
+          <button type="button" class="expand" id="expand" aria-label="Развернуть карту" title="Развернуть карту"><span class="expand-icon" aria-hidden="true"></span><span id="expand-text">Развернуть</span></button>
+        </div>
+        <div class="touch-strip" id="touch-strip" hidden aria-label="Сенсорное управление">
+          <div class="pad"><button type="button" data-key="left" aria-label="Влево">◀</button><button type="button" data-key="right" aria-label="Вправо">▶</button></div>
+          <button type="button" data-key="action" class="touch-action" aria-label="Действие">E</button>
+          <button type="button" data-key="brake" aria-label="Тормоз">▣</button>
+          <div class="pad"><button type="button" data-key="down" aria-label="Назад">▼</button><button type="button" data-key="up" aria-label="Вперёд">▲</button></div>
+        </div>
+      </section>
+      <aside class="panels">
+        <section class="dispatch">
+          <header class="panel-bar"><span class="radio-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><h2>Диспетчерская</h2></header>
+          <div id="lobby" class="panel-content">
+            <h3>Выйти на смену</h3>
+            <p class="description">Выберите позывной. Под ним вы появитесь на карте и в рейтинге.</p>
+            <form id="join-form">
+              <label for="nickname">Позывной</label>
+              <input id="nickname" name="name" required autocomplete="nickname" maxlength="24" placeholder="Например, Штурман">
+              <button id="join" class="primary" type="submit" disabled>Войти в город</button>
+            </form>
+            <button type="button" class="guest" id="guest" hidden>Войти другим курьером</button>
+          </div>
+          <div id="active" class="panel-content" hidden>
+            <div class="driver-row"><h3 id="driver-name">Курьер</h3><button type="button" id="leave" class="quiet small">Выйти</button></div>
+            <div class="totals"><div><b id="score">0</b><span>Очки</span></div><div><b id="deliveries">0</b><span>Доставки</span></div></div>
+            <div class="contract">
+              <div class="contract-title"><span>Текущий заказ</span><span class="reward" id="reward"></span></div>
+              <h4 id="objective">Получение задания…</h4>
+              <p id="objective-details"></p>
+            </div>
+          </div>
+          <p role="status" aria-live="polite" id="feedback" class="feedback" hidden></p>
+        </section>
+        <section class="rank">
+          <header class="rank-head"><span class="trophy" aria-hidden="true">★</span><h2>Рейтинг курьеров</h2></header>
+          <ol id="leaders"></ol><p id="leaders-empty">Загружаем результаты…</p>
+        </section>
+      </aside>
+    </div>
+    <div class="key-guide" aria-label="Клавиши управления"><span><kbd>WASD</kbd><b>Движение</b></span><span><kbd>Пробел</kbd><b>Тормоз</b></span><span><kbd>E</kbd><b>Груз / машина</b></span></div>
+  </main>
+  <dialog id="help">
+    <div class="dialog-body"><div class="driver-row"><h2>Управление</h2><button id="help-close" type="button" class="quiet" aria-label="Закрыть">✕</button></div>
+      <p>Доезжайте до отмеченной точки, забирайте груз и везите его к месту доставки. За каждый выполненный заказ начисляются очки.</p>
+      <p>Каждый второй заказ рискованный. За него платят больше. Если патруль догонит вас с грузом, придётся забрать новый заказ.</p>
+      <dl><div><dt><kbd>W</kbd> <kbd>S</kbd> / <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Газ и задний ход</dd></div>
+      <div><dt><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd></dt><dd>Поворот</dd></div>
+      <div><dt><kbd>Пробел</kbd></dt><dd>Тормоз</dd></div><div><dt><kbd>E</kbd></dt><dd>Забрать или сдать груз у метки. В другом месте — выйти или сесть в свою машину.</dd></div></dl>
+      <p>Пешком используйте те же клавиши движения. На сенсорном экране кнопки появятся под картой.</p>
+    </div>
+  </dialog>
+</body>
+</html>
