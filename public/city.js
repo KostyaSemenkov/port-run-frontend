@@ -1,3 +1,5 @@
+import { plaques } from "./demo.js";
+
 // The terrain is painted once at world resolution. Moving entities use the same
 // world coordinates as the server, independent of screen size and pixel density.
 const TAU = Math.PI * 2;
@@ -287,6 +289,15 @@ function terrainLayer(world) {
   layer.width=world.width+margin*2; layer.height=world.height+margin*2;
   const c=layer.getContext('2d');
   c.translate(margin,margin); paintLand(c,world);
+  for (const plaque of plaques) {
+    const {x,y,title,caption}=plaque;
+    box(c,"rgba(17,34,39,.32)",x-64,y-25,134,37);
+    box(c,"#a4ad97",x-67,y-29,134,37);
+    box(c,"#223b3c",x-65,y-27,130,33);
+    box(c,"#77d0c0",x-65,y-27,4,33);
+    stencil(c,title,x+2,y-14,12,"#e7e9be","center");
+    stencil(c,caption,x+2,y-2,8,"#9cbbb0","center");
+  }
   return {layer,margin};
 }
 

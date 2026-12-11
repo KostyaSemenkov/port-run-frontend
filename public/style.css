@@ -32,6 +32,7 @@ button:disabled { opacity: .63; cursor: wait; }
 .brand-logo::before { clip-path:polygon(0 100%,0 66%,67% 0,100% 0); }
 .brand-logo::after { clip-path:polygon(33% 100%,100% 33%,100% 67%,66% 100%); }
 .mast-actions { gap:22px; }
+.demo-label { color:var(--aqua); font:650 .73rem var(--mono); letter-spacing:.03em; white-space:nowrap; }
 .connection { gap:8px; color:var(--mute); font-size:.875rem; }
 .connection i,.view-bullet { width:7px; height:7px; border-radius:50%; background:#808b80; flex-shrink:0; }
 .connection i.ok { background:#93dfb5; box-shadow:0 0 8px #82d8a85e; }
@@ -60,6 +61,11 @@ h1 span { color:var(--amber); }
 .map-label i { width:9px; height:9px; border:1px solid var(--amber); transform:rotate(45deg); }
 .map-label.pursued { background:#4d2b1f; border-color:var(--amber); color:#ffdfb4; }
 .map-label.pursued i { background:var(--amber); }
+.radio-note,.plaque-action { position:absolute; left:14px; border:1px solid #6d8070; border-radius:3px; background:#172421f5; color:#e7f2e7; }
+.radio-note { top:57px; padding:9px 11px; max-width:min(330px,calc(100% - 28px)); border-left:3px solid var(--aqua); font-size:.86rem; pointer-events:none; }
+.plaque-action { bottom:14px; left:50%; transform:translateX(-50%); padding:6px 9px; color:var(--aqua); white-space:nowrap; font-size:.78rem; }
+.plaque-action:hover { background:#294239; }
+.plaque-action kbd { margin-right:4px; }
 .speed { pointer-events:none; right:14px; bottom:14px; background:#131b17ee; display:flex; align-items:baseline; gap:6px; border:1px solid #627467; border-radius:3px; padding:4px 11px; }
 .speed span { font:700 2rem var(--mono); color:var(--amber); }
 .speed small { color:#e1e9de; font-size:.8rem; }
@@ -135,6 +141,9 @@ dl { margin-top:15px; }dl>div { display:grid; grid-template-columns:125px 1fr; g
   main.wrap { padding-top:17px; }.layout { gap:12px; }.panels { grid-template-columns:1fr; gap:10px; }
   .canvas-wrap { height:clamp(238px,40svh,420px); }.stage-foot { min-height:35px; }.rank,.panel-content { padding:14px; }.panel-bar { padding:9px 14px; }
   .description { margin-top:6px; }form { margin-top:12px; }.key-guide { gap:10px; }.map-label { top:9px; left:9px; font-size:.69rem; }
+  .demo-label { display:none; }
+  .radio-note { top:49px; left:9px; max-width:calc(100% - 18px); }
+  .plaque-action { bottom:10px; max-width:calc(100% - 20px); }
 }
 @media (pointer:coarse),(max-width:780px) {
   .touch-strip { display:flex; justify-content:space-between; gap:5px; padding:7px; border-top:1px solid var(--line); user-select:none; -webkit-user-select:none; touch-action:none; }
