@@ -28,8 +28,14 @@
     <div class="layout">
       <section class="viewport" aria-label="Игровая карта">
         <div class="canvas-wrap" id="canvas-wrap">
-          <canvas id="city" tabindex="0" aria-label="Карта города. Управляйте стрелками или WASD, пробел — тормоз, E — действие."></canvas>
+          <canvas id="city" tabindex="0" aria-label="Карта города. Управляйте стрелками или WASD. Пробел — огонь, Shift — тормоз, E — действие."></canvas>
           <div class="map-label"><i></i><span id="view-label">Обзор города</span></div>
+          <div class="car-hud" id="car-hud" hidden>
+            <span id="weapon">Пистолет</span>
+            <div class="health" id="car-health" role="meter" aria-label="Прочность машины" aria-valuemin="0" aria-valuemax="4" aria-valuenow="4">
+              <i></i><i></i><i></i><i></i>
+            </div>
+          </div>
           <div class="map-error" id="map-error" hidden>Карта недоступна <button type="button" id="reload-world">Повторить</button></div>
           <div class="speed" id="speed-box" hidden><span id="speed">0</span><small id="speed-unit">км/ч</small></div>
         </div>
@@ -41,6 +47,7 @@
           <div class="pad"><button type="button" data-key="left" aria-label="Влево">◀</button><button type="button" data-key="right" aria-label="Вправо">▶</button></div>
           <button type="button" data-key="action" class="touch-action" aria-label="Действие">E</button>
           <button type="button" data-key="brake" aria-label="Тормоз">▣</button>
+          <button type="button" data-key="fire" class="touch-fire" aria-label="Огонь">◎</button>
           <div class="pad"><button type="button" data-key="down" aria-label="Назад">▼</button><button type="button" data-key="up" aria-label="Вперёд">▲</button></div>
         </div>
       </section>
@@ -61,9 +68,11 @@
             <div class="driver-row"><h3 id="driver-name">Курьер</h3><button type="button" id="leave" class="quiet small">Выйти</button></div>
             <div class="totals"><div><b id="score">0</b><span>Очки</span></div><div><b id="deliveries">0</b><span>Доставки</span></div></div>
             <div class="contract">
-              <div class="contract-title"><span>Текущий заказ</span><span class="reward" id="reward"></span></div>
+              <div class="contract-title"><span>Грузы на карте</span><span id="cargo-count">3</span></div>
+              <ul id="cargo-list" class="cargo-list"></ul>
               <h4 id="objective">Получение задания…</h4>
               <p id="objective-details"></p>
+              <span class="reward" id="reward"></span>
             </div>
           </div>
           <p role="status" aria-live="polite" id="feedback" class="feedback" hidden></p>
@@ -74,15 +83,15 @@
         </section>
       </aside>
     </div>
-    <div class="key-guide" aria-label="Клавиши управления"><span><kbd>WASD</kbd><b>Движение</b></span><span><kbd>Пробел</kbd><b>Тормоз</b></span><span><kbd>E</kbd><b>Груз / машина</b></span></div>
+    <div class="key-guide" aria-label="Клавиши управления"><span><kbd>WASD</kbd><b>Движение</b></span><span><kbd>Пробел</kbd><b>Огонь</b></span><span><kbd>Shift</kbd><b>Тормоз</b></span><span><kbd>E</kbd><b>Груз / машина</b></span></div>
   </main>
   <dialog id="help">
     <div class="dialog-body"><div class="driver-row"><h2>Управление</h2><button id="help-close" type="button" class="quiet" aria-label="Закрыть">✕</button></div>
-      <p>Доезжайте до отмеченной точки, забирайте груз и везите его к месту доставки. За каждый выполненный заказ начисляются очки.</p>
+      <p>Любой игрок может забрать один из трёх грузов. Жёлтые метки показывают грузы, бирюзовая — вашу зону доставки. Подъедьте к значку оружия, чтобы повысить скорострельность машины.</p>
       <p>Каждый второй заказ рискованный. За него платят больше. Если патруль догонит вас с грузом, придётся забрать новый заказ.</p>
       <dl><div><dt><kbd>W</kbd> <kbd>S</kbd> / <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Газ и задний ход</dd></div>
       <div><dt><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd></dt><dd>Поворот</dd></div>
-      <div><dt><kbd>Пробел</kbd></dt><dd>Тормоз</dd></div><div><dt><kbd>E</kbd></dt><dd>Забрать или сдать груз у метки. В другом месте — выйти или сесть в свою машину.</dd></div></dl>
+      <div><dt><kbd>Пробел</kbd></dt><dd>Стрелять по направлению машины</dd></div><div><dt><kbd>Shift</kbd></dt><dd>Тормоз</dd></div><div><dt><kbd>E</kbd></dt><dd>Забрать или сдать груз у метки. В другом месте — выйти или сесть в свою машину.</dd></div></dl>
       <p>Пешком используйте те же клавиши движения. На сенсорном экране кнопки появятся под картой.</p>
     </div>
   </dialog>

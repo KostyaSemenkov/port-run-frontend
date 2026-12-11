@@ -361,6 +361,17 @@ function missionBeacon(c,x,y,phase,t) {
   c.restore();
 }
 
+function weaponBeacon(c,item) {
+  const heavy=item.weapon==='machinegun', color=heavy?'#ff8b67':'#b6cbff';
+  c.save();
+  c.translate(item.x,item.y);
+  circle(c,'rgba(24,38,44,.86)',0,0,14);
+  c.lineWidth=1.5; c.strokeStyle=color; c.stroke();
+  polygon(c,color,[-9,2,-5,-3,3,-3,3,-4,9,-4,9,-2,4,-2,4,0,1,0,0,5,-3,5,-2,1,-7,3]);
+  if(heavy)box(c,color,2,1,4,4);
+  c.restore();
+}
+
 function miniBase(w) {
   const m=document.createElement('canvas');m.width=240;m.height=Math.round(240*w.height/w.width);
   const c=m.getContext('2d');c.scale(m.width/w.width,m.height/w.height);
@@ -375,6 +386,7 @@ export function createRenderer(canvas) {
   const c=canvas.getContext('2d',{alpha:false});
   const water=c.createPattern(waterTile(),'repeat');
   let world=null,terrain=null,mini=null,mission=null,myId=null;
+  let cargo=[],weapons=[],shots=[];
   let cw=0,ch=0,pixel=1,request=0,previous=0,camera=null,observerMode=true,destroyed=false;
   const entities=new Map();
   const patrols=new Map();
@@ -393,7 +405,15 @@ export function createRenderer(canvas) {
       const tx=x+patrol.x*scale,ty=y+patrol.y*scale;
       box(c,patrol.target.chasing===myId?'#ff765e':'#8fcdfa',tx-2,ty-2,4,4);
     }
-    if(target) {
+    for (const stop of cargo) {
+      box(c,GOLD,x+stop.x*scale-2,y+stop.y*scale-2,4,4);
+    }
+    for (const item of weapons) {
+      const tx=x+item.x*scale,ty=y+item.y*scale;
+      const color=item.weapon==='machinegun'?'#ff8b67':'#b6cbff';
+      box(c,color,tx-2,ty-1,5,2); box(c,color,tx,ty,2,3);
+    }
+    if(target&&mission) {
       const tx=x+target.x*scale,ty=y+target.y*scale;
       polygon(c,mission.phase==='dropoff'?AQUA:GOLD,[tx,ty-4,tx+4,ty,tx,ty+4,tx-4,ty]);
     }
@@ -431,13 +451,28 @@ export function createRenderer(canvas) {
       c.fillStyle=water;c.fillRect(-ox/zoom,-oy/zoom,cw/zoom,ch/zoom);
       c.drawImage(terrain.layer,-terrain.margin,-terrain.margin);
       const target=mission?world.stops.find(s=>s.id===mission.target):null;
-      if(target) missionBeacon(c,target.x,target.y,mission.phase,now);
+      for(const stop of cargo) missionBeacon(c,stop.x,stop.y,'pickup',now);
+      if(target) missionBeacon(c,target.x,target.y,'dropoff',now);
+      for(const item of weapons) weaponBeacon(c,item);
       for(const patrol of patrols.values())patrolCar(c,patrol,now);
       for(const p of entities.values()) {
         const t=p.target;
         if(t.mode==='foot'){
-          car(c,t.carX,t.carY,t.carAngle,t.color,false);walker(c,{...t,x:p.x,y:p.y,angle:p.angle});
-        }else car(c,p.x,p.y,p.angle,t.color,Math.abs(t.speed)>6);
+          car(c,t.carX,t.carY,t.carAngle,t.hit?'#ffe9d6':t.color,false);
+          walker(c,{...t,x:p.x,y:p.y,angle:p.angle});
+        }else car(c,p.x,p.y,p.angle,t.hp===0?'#364249':t.hit?'#ffe9d6':t.color,Math.abs(t.speed)>6);
+        const x=t.mode==='foot'?t.carX:p.x, y=t.mode==='foot'?t.carY:p.y;
+        if(t.shield) {
+          c.strokeStyle='rgba(180,237,251,.63)';
+          c.lineWidth=1;
+          c.beginPath(); c.arc(x,y,21,0,TAU); c.stroke();
+        }
+        for(let i=0;i<4;i++) box(c,i<t.hp?'#86ddbb':'#633f3a',x-11+i*6,y+14,4,2);
+      }
+      for(const shot of shots) {
+        c.save(); c.translate(shot.x,shot.y); c.rotate(shot.angle);
+        box(c,'#f3a44d',-16,-1,15,2); box(c,'#fff6ba',-4,-1.5,6,3);
+        c.restore();
       }
       c.restore();
       for(const [id,p] of entities){
@@ -449,13 +484,15 @@ export function createRenderer(canvas) {
         box(c,'rgba(27,41,40,.91)',px-width/2,py-29,width,15);
         stencil(c,name,px,py-21,11,id===myId?'#fff0c1':'#e0ece3','center');
       }
-      if(target&&me) {
-        const dx=target.x*zoom+ox-cw/2,dy=target.y*zoom+oy-ch/2;
+      const nearbyCargo=me&&cargo.reduce((best,s)=>best&&Math.hypot(me.x-best.x,me.y-best.y)<=Math.hypot(me.x-s.x,me.y-s.y)?best:s,null);
+      const waypoint=target||nearbyCargo;
+      if(waypoint&&me) {
+        const dx=waypoint.x*zoom+ox-cw/2,dy=waypoint.y*zoom+oy-ch/2;
         const limitX=Math.max(1,cw/2-34),limitY=Math.max(1,ch/2-40);
         if(Math.abs(dx)>limitX||Math.abs(dy)>limitY){
           const ratio=Math.min(limitX/Math.max(1,Math.abs(dx)),limitY/Math.max(1,Math.abs(dy)));
           c.save();c.translate(cw/2+dx*ratio,ch/2+dy*ratio);c.rotate(Math.atan2(dy,dx));
-          circle(c,'#283b39',0,0,13);polygon(c,mission.phase==='dropoff'?AQUA:GOLD,[-5,-6,7,0,-5,6,-2,0]);c.restore();
+          circle(c,'#283b39',0,0,13);polygon(c,target?AQUA:GOLD,[-5,-6,7,0,-5,6,-2,0]);c.restore();
         }
       }
       if(me)miniMap(me,target);
@@ -468,8 +505,9 @@ export function createRenderer(canvas) {
       const newTerrain=terrainLayer(w), newMini=miniBase(w);
       world=w;terrain=newTerrain;mini=newMini;camera=null;
     },
-    setFrame(players,id,task,patrolFrame=[]){
+    setFrame(players,id,task,patrolFrame=[],objects={}){
       myId=id; mission=task;
+      ({cargo=[],weapons=[],shots=[]}=objects);
       updateTracks(entities,players);
       updateTracks(patrols,patrolFrame);
     },

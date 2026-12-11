@@ -10,12 +10,14 @@ const number = new Intl.NumberFormat("ru");
 const keyMap = {
   KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down",
   KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right",
-  Space: "brake", KeyE: "action",
+  Space: "fire", ShiftLeft: "brake", ShiftRight: "brake", KeyE: "action",
 };
 const held = new Map();
-const emptyInput = { up:false, down:false, left:false, right:false, brake:false, action:false };
+const emptyInput = { up:false, down:false, left:false, right:false, brake:false, action:false, fire:false };
+const weaponNames = { pistol: "Пистолет", smg: "Автомат", machinegun: "Пулемёт" };
 let socket, myId, world, forcedGuest = false, guestSession, previousDeliveries, onlineCount;
 let worldRequest = false, connecting = false, noticeTimer, pingGeneration = 0, boardVersion = 0;
+let listedCargo = "";
 const feedback = byId("feedback");
 
 function stored(area,key) { try { return window[area].getItem("portrun." + key); } catch { return null; } }
@@ -177,6 +179,7 @@ function showGame(value) {
   byId("lobby").hidden = value;
   byId("active").hidden = !value;
   byId("speed-box").hidden = !value;
+  byId("car-hud").hidden = !value;
   byId("touch-strip").hidden = !value;
   text("view-label",value ? "На смене" : "Обзор города");
   if (!value) {
@@ -185,9 +188,9 @@ function showGame(value) {
     renderer.setFrame([],null,null,[]);
   }
 }
-function updateFrame({players,mission,patrols = []}) {
+function updateFrame({players,mission,patrols = [],cargo = [],weapons = [],shots = []}) {
   if (myId == null) return;
-  renderer.setFrame(players,myId,mission,patrols);
+  renderer.setFrame(players,myId,mission,patrols,{cargo,weapons,shots});
   setCount(players.length);
   const me = players.find(p => p.id === myId);
   if (!me) return;
@@ -200,19 +203,37 @@ function updateFrame({players,mission,patrols = []}) {
   }
   previousDeliveries = me.deliveries;
   const driving = me.mode === "car";
-  text("speed",driving ? Math.round(Math.abs(me.speed)*.45) : "Пешком");
-  text("speed-unit",driving ? "км/ч" : "");
-  const stop = world?.stops.find(s => s.id === mission?.target);
-  const pickup = mission?.phase === "pickup";
-  const canAct = stop && Math.hypot(me.x-stop.x,me.y-stop.y)<=52;
-  const nearCar = !driving && Math.hypot(me.x-me.carX,me.y-me.carY)<=54;
+  const wrecked = me.mode === "wreck";
+  text("speed",wrecked ? me.respawnIn : driving ? Math.round(Math.abs(me.speed)*.45) : "Пешком");
+  text("speed-unit",wrecked ? "с" : driving ? "км/ч" : "");
+  text("weapon",weaponNames[me.weapon]);
+  const health = byId("car-health");
+  if (health.getAttribute("aria-valuenow") !== String(me.hp)) {
+    health.setAttribute("aria-valuenow",me.hp);
+    for (const [i,bar] of Array.from(health.children).entries()) bar.classList.toggle("lost",i >= me.hp);
+  }
+  text("cargo-count",cargo.length);
+  const cargoKey = cargo.map(s => s.id).join(",");
+  if (cargoKey !== listedCargo) {
+    byId("cargo-list").replaceChildren(...cargo.map(s => {
+      const item = document.createElement("li");
+      item.textContent = s.name;
+      return item;
+    }));
+    listedCargo = cargoKey;
+  }
+  const distance = s => Math.hypot(me.x-s.x,me.y-s.y);
+  const pickup = cargo.reduce((best,s) => best && distance(best) <= distance(s) ? best : s,null);
+  const stop = mission ? world?.stops.find(s => s.id === mission.target) : pickup;
+  const canAct = !wrecked && stop && distance(stop) <= 52;
+  const nearCar = me.mode === "foot" && Math.hypot(me.x-me.carX,me.y-me.carY)<=54;
   const pursued = patrols.some(p => p.chasing === myId);
   byId("view-label").parentElement.classList.toggle("pursued",pursued);
-  text("view-label",pursued ? "Погоня" : driving ? "За рулём" : "Пешком");
-  text("map-status",canAct ? (pickup ? "E · Забрать груз" : "E · Сдать груз") : nearCar ? "E · Сесть в машину" : stop ? (pickup ? "За грузом · " : "Доставка · ") + stop.name : "Свободное перемещение");
+  text("view-label",wrecked ? "Машина выбыла" : pursued ? "Погоня" : driving ? "За рулём" : "Пешком");
+  text("map-status",wrecked ? "Возвращение в город…" : canAct ? (mission ? "E · Сдать груз" : "E · Забрать груз") : nearCar ? "E · Сесть в машину" : stop ? (mission ? "Доставка · " : "Ближайший груз · ") + stop.name : "Свободное перемещение");
   text("reward",mission ? "+" + number.format(mission.reward) + " оч." : "");
-  text("objective",stop ? (pickup ? "Забрать груз" : "Доставить груз") : "Получение задания…");
-  text("objective-details",stop ? stop.name + (mission.risky ? " · Рискованный заказ" : "") + (canAct ? " · Нажмите E" : "") : "");
+  text("objective",mission ? "Доставить груз" : "Забрать любой груз");
+  text("objective-details",stop ? stop.name + (mission?.risky ? " · Рискованный заказ" : "") + (canAct ? " · Нажмите E" : "") : "");
 }
 
 function connect(asGuest = false) {
