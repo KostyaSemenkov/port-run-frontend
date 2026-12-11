@@ -4,12 +4,15 @@ map $http_upgrade $game_connection {
 }
 
 server {
-    listen 80;
+    listen ${PORT};
     server_name _;
     root /usr/share/nginx/html;
     index index.html;
-    resolver 127.0.0.11 valid=5s ipv6=off;
-    set $game_api http://${GAME_UPSTREAM};
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=5s;
+    set $game_api ${GAME_UPSTREAM_SCHEME}://${GAME_UPSTREAM};
+    proxy_ssl_server_name on;
+    proxy_ssl_verify on;
+    proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
 
     location / {
         try_files $uri $uri/ =404;
@@ -17,7 +20,7 @@ server {
 
     location /api/ {
         proxy_pass $game_api;
-        proxy_set_header Host $http_host;
+        proxy_set_header Host $proxy_host;
     }
 
     location = /ws {
@@ -25,8 +28,8 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $game_connection;
-        proxy_set_header Host $http_host;
-        proxy_read_timeout 90s;
+        proxy_set_header Host $proxy_host;
+        proxy_read_timeout 3600s;
         proxy_buffering off;
     }
 }
