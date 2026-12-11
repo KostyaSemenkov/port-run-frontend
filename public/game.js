@@ -1,4 +1,5 @@
 import { createRenderer } from "./city.js";
+import { plaques } from "./demo.js";
 
 const byId = (id) => document.getElementById(id);
 const canvas = byId("city");
@@ -18,6 +19,7 @@ const weaponNames = { pistol: "Пистолет", smg: "Автомат", machine
 let socket, myId, world, forcedGuest = false, guestSession, previousDeliveries, onlineCount;
 let worldRequest = false, connecting = false, noticeTimer, pingGeneration = 0, boardVersion = 0;
 let listedCargo = "";
+let nearPlaque, radioTimer, lastMission, lastRoomSize;
 const feedback = byId("feedback");
 
 function stored(area,key) { try { return window[area].getItem("portrun." + key); } catch { return null; } }
@@ -40,6 +42,17 @@ function announce(message, transient = false) {
   feedback.hidden = !message;
   if (transient) noticeTimer = setTimeout(() => announce(""), 6000);
 }
+function radio(message, duration = 5500) {
+  const el = byId("radio-note");
+  clearTimeout(radioTimer);
+  el.textContent = message;
+  el.hidden = !message;
+  if (message) radioTimer = setTimeout(() => radio(""),duration);
+}
+function readPlaque() {
+  if (nearPlaque) radio(nearPlaque.message,9000);
+}
+byId("plaque-action").addEventListener("click",readPlaque);
 async function json(path) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8000);
@@ -134,6 +147,11 @@ window.addEventListener("keydown",ev => {
     expand(false); return;
   }
   if (myId == null || help.open || ev.ctrlKey || ev.metaKey || ev.altKey || ev.target.closest?.("input,textarea")) return;
+  if (ev.code === "KeyC" && nearPlaque && !ev.repeat) {
+    ev.preventDefault();
+    readPlaque();
+    return;
+  }
   if (ev.code === "Space" && ev.target.closest?.("button,a")) return;
   const key = keyMap[ev.code];
   if (key) { ev.preventDefault(); setControl(ev.code,key,true); }
@@ -183,6 +201,9 @@ function showGame(value) {
   byId("touch-strip").hidden = !value;
   text("view-label",value ? "На смене" : "Обзор города");
   if (!value) {
+    radio("");
+    nearPlaque = lastMission = lastRoomSize = undefined;
+    byId("plaque-action").hidden = true;
     byId("view-label").parentElement.classList.remove("pursued");
     text("map-status","Карта района");
     renderer.setFrame([],null,null,[]);
@@ -199,8 +220,15 @@ function updateFrame({players,mission,patrols = [],cargo = [],weapons = [],shots
   text("deliveries",number.format(me.deliveries));
   if (previousDeliveries !== undefined && previousDeliveries < me.deliveries) {
     announce("Заказ выполнен. Очки начислены!",true);
+    radio("Деплой зелёный. Груз в проде.");
     void leaderboard();
+  } else if (mission && lastMission === false) {
+    radio("Сборка прошла. Контейнер едет на деплой.");
+  } else if (players.length === 10 && lastRoomSize !== 10) {
+    radio("Все 10 в городе. Оркестратор доволен.");
   }
+  lastMission = Boolean(mission);
+  lastRoomSize = players.length;
   previousDeliveries = me.deliveries;
   const driving = me.mode === "car";
   const wrecked = me.mode === "wreck";
@@ -223,6 +251,8 @@ function updateFrame({players,mission,patrols = [],cargo = [],weapons = [],shots
     listedCargo = cargoKey;
   }
   const distance = s => Math.hypot(me.x-s.x,me.y-s.y);
+  nearPlaque = wrecked ? undefined : plaques.find(plaque => distance(plaque) <= 68);
+  byId("plaque-action").hidden = !nearPlaque;
   const pickup = cargo.reduce((best,s) => best && distance(best) <= distance(s) ? best : s,null);
   const stop = mission ? world?.stops.find(s => s.id === mission.target) : pickup;
   const canAct = !wrecked && stop && distance(stop) <= 52;

@@ -14,6 +14,7 @@
     <div class="wrap mast-inner">
       <a class="brand" href="/" aria-label="PORT RUN — главная"><i class="brand-logo" aria-hidden="true"></i><b>PORT<span>RUN</span></b></a>
       <div class="mast-actions">
+        <span class="demo-label">Демо Cloud.ru</span>
         <span class="connection"><i id="lamp"></i><span id="connection-text">Соединение…</span></span>
         <button id="help-open" type="button" class="quiet"><span class="help-icon" aria-hidden="true">?</span> Управление</button>
       </div>
@@ -30,6 +31,8 @@
         <div class="canvas-wrap" id="canvas-wrap">
           <canvas id="city" tabindex="0" aria-label="Карта города. Управляйте стрелками или WASD. Пробел — огонь, Shift — тормоз, E — действие."></canvas>
           <div class="map-label"><i></i><span id="view-label">Обзор города</span></div>
+          <div class="radio-note" id="radio-note" hidden role="status"></div>
+          <button type="button" class="plaque-action" id="plaque-action" hidden><kbd>C</kbd> Читать табличку</button>
           <div class="car-hud" id="car-hud" hidden>
             <span id="weapon">Пистолет</span>
             <div class="health" id="car-health" role="meter" aria-label="Прочность машины" aria-valuemin="0" aria-valuemax="4" aria-valuenow="4">
@@ -93,6 +96,7 @@
       <div><dt><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd></dt><dd>Поворот</dd></div>
       <div><dt><kbd>Пробел</kbd></dt><dd>Стрелять по направлению машины</dd></div><div><dt><kbd>Shift</kbd></dt><dd>Тормоз</dd></div><div><dt><kbd>E</kbd></dt><dd>Забрать или сдать груз у метки. В другом месте — выйти или сесть в свою машину.</dd></div></dl>
       <p>Пешком используйте те же клавиши движения. На сенсорном экране кнопки появятся под картой.</p>
+      <p>В городе есть три секретные таблички. Подъезжайте ближе и нажимайте <kbd>C</kbd>.</p>
     </div>
   </dialog>
 </body>
