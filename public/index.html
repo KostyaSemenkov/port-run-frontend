@@ -22,9 +22,16 @@
   </header>
   <main class="wrap">
     <div class="title-row">
-      <div><h1>Портовый район<span aria-hidden="true">.</span></h1>
-      <p>Открытый город. Забирайте грузы и соревнуйтесь с другими курьерами.</p></div>
-      <div class="population" aria-label="Игроков в городе"><i class="people-icon" aria-hidden="true">♟</i><b id="online-count">—</b><span>/ 10</span></div>
+      <div><h1><span id="map-name">Портовый район</span><span class="dot" aria-hidden="true">.</span></h1>
+      <p id="map-description">Забирайте грузы в доках и развозите их по портовым улицам.</p></div>
+      <div class="room-actions">
+        <div class="population" aria-label="Игроков на карте"><i class="people-icon" aria-hidden="true">♟</i><b id="online-count">—</b><span>/ 10</span></div>
+        <button id="share" type="button" class="quiet" aria-label="Скопировать ссылку на эту карту" title="Скопировать ссылку на эту карту">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 13.5a5 5 0 0 0 7.3.2l3-3a5 5 0 1 0-7.1-7.1l-1.6 1.6M14 10.5a5 5 0 0 0-7.3-.2l-3 3a5 5 0 0 0 7.1 7.1l1.6-1.6M9 15l6-6"/></svg>
+          <span>Пригласить друзей</span>
+        </button>
+        <span id="share-feedback" role="status" hidden>Ссылка скопирована</span>
+      </div>
     </div>
     <div class="layout">
       <section class="viewport" aria-label="Игровая карта">
@@ -56,14 +63,26 @@
       </section>
       <aside class="panels">
         <section class="dispatch">
-          <header class="panel-bar"><span class="radio-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><h2>Диспетчерская</h2></header>
+          <header class="panel-bar"><span class="radio-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><h2 id="panel-title">Выберите карту</h2></header>
           <div id="lobby" class="panel-content">
-            <h3>Выйти на смену</h3>
-            <p class="description">Выберите позывной. Под ним вы появитесь на карте и в рейтинге.</p>
+            <div class="map-picker" role="group" aria-labelledby="panel-title">
+              <button type="button" data-map="port" aria-pressed="true">
+                <img src="/port.svg" alt="" width="68" height="44">
+                <span><b>Портовый район</b><small id="count-port">— / 10</small></span>
+              </button>
+              <button type="button" data-map="neon" aria-pressed="false">
+                <img src="/neon.svg" alt="" width="68" height="44">
+                <span><b>Неоновый квартал</b><small id="count-neon">— / 10</small></span>
+              </button>
+              <button type="button" data-map="polar" aria-pressed="false">
+                <img src="/polar.svg" alt="" width="68" height="44">
+                <span><b>Полярная станция</b><small id="count-polar">— / 10</small></span>
+              </button>
+            </div>
             <form id="join-form">
               <label for="nickname">Позывной</label>
               <input id="nickname" name="name" required autocomplete="nickname" maxlength="24" placeholder="Например, Штурман">
-              <button id="join" class="primary" type="submit" disabled>Войти в город</button>
+              <button id="join" class="primary" type="submit" disabled>Начать смену</button>
             </form>
             <button type="button" class="guest" id="guest" hidden>Войти другим курьером</button>
           </div>
@@ -93,10 +112,11 @@
       <p>Любой игрок может забрать один из трёх грузов. Жёлтые метки показывают грузы, бирюзовая — вашу зону доставки. Подъедьте к значку оружия, чтобы повысить скорострельность машины.</p>
       <p>Каждый второй заказ рискованный. За него платят больше. Если патруль догонит вас с грузом, придётся забрать новый заказ.</p>
       <dl><div><dt><kbd>W</kbd> <kbd>S</kbd> / <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Газ и задний ход</dd></div>
-      <div><dt><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd></dt><dd>Поворот</dd></div>
+      <div><dt><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd></dt><dd>Нажмите коротко, чтобы поправить курс. Удерживайте для плавного поворота.</dd></div>
       <div><dt><kbd>Пробел</kbd></dt><dd>Стрелять по направлению машины</dd></div><div><dt><kbd>Shift</kbd></dt><dd>Тормоз</dd></div><div><dt><kbd>E</kbd></dt><dd>Забрать или сдать груз у метки. В другом месте — выйти или сесть в свою машину.</dd></div></dl>
       <p>Пешком используйте те же клавиши движения. На сенсорном экране кнопки появятся под картой.</p>
-      <p>В городе есть три секретные таблички. Подъезжайте ближе и нажимайте <kbd>C</kbd>.</p>
+      <p>На каждой карте есть три секретные таблички. Подъезжайте ближе и нажимайте <kbd>C</kbd>.</p>
+      <p>Чтобы играть вместе, выберите одну карту и нажмите «Пригласить друзей». Для смены карты нажмите «Выйти». Очки общие для всех карт.</p>
     </div>
   </dialog>
 </body>
