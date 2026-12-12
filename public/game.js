@@ -17,10 +17,20 @@ const held = new Map();
 const emptyInput = { up:false, down:false, left:false, right:false, brake:false, action:false, fire:false };
 const weaponNames = { pistol: "Пистолет", smg: "Автомат", machinegun: "Пулемёт" };
 let socket, myId, world, forcedGuest = false, guestSession, previousDeliveries, onlineCount;
-let worldRequest = false, connecting = false, noticeTimer, pingGeneration = 0, boardVersion = 0;
+let worldRequest = 0, connecting = false, noticeTimer, pingGeneration = 0, boardVersion = 0;
 let listedCargo = "";
 let nearPlaque, radioTimer, lastMission, lastRoomSize;
 const feedback = byId("feedback");
+const mapButtons = [...document.querySelectorAll("[data-map]")];
+const descriptions = {
+  port: "Забирайте грузы в доках и развозите их по портовым улицам.",
+  neon: "Ночная смена среди вывесок, клубов и залов игровых автоматов.",
+  polar: "Доставляйте грузы по широким дорогам между ангарами и радарами.",
+};
+const occupancy = new Map();
+const requestedMap = new URLSearchParams(location.search).get("map");
+let selected = mapButtons.some(btn => btn.dataset.map === requestedMap) ? requestedMap : "port";
+let shareTimer;
 
 function stored(area,key) { try { return window[area].getItem("portrun." + key); } catch { return null; } }
 function store(area,key,value) { try { window[area].setItem("portrun." + key,value); } catch { /* Storage is optional for this session. */ } }
@@ -51,6 +61,7 @@ function radio(message, duration = 5500) {
 }
 function readPlaque() {
   if (nearPlaque) radio(nearPlaque.message,9000);
+  if (myId) canvas.focus({preventScroll:true});
 }
 byId("plaque-action").addEventListener("click",readPlaque);
 async function json(path) {
@@ -66,17 +77,26 @@ function setCount(value) {
   onlineCount = value;
   text("online-count", Number.isInteger(value) ? value : "—");
 }
+function reportOccupancy(id, value) {
+  occupancy.set(id, value);
+  text("count-" + id, (Number.isInteger(value) ? value : "—") + " / 10");
+  if (id === selected) setCount(value);
+}
 async function health() {
   if (socket || connecting) return;
   const generation = ++pingGeneration;
   try {
     const status = await json("/api/health");
     if (socket || generation !== pingGeneration) return;
-    setCount(status.online);
+    for (const btn of mapButtons) {
+      const id = btn.dataset.map;
+      const count = status.maps?.find(m => m.id === id)?.online;
+      reportOccupancy(id, count ?? (id === "port" ? status.online : null));
+    }
     connection("Сервер онлайн","ok");
   } catch {
     if (socket || generation !== pingGeneration) return;
-    setCount(null);
+    for (const btn of mapButtons) reportOccupancy(btn.dataset.map, null);
     connection("Сервер недоступен","fail");
   }
 }
@@ -104,24 +124,68 @@ async function leaderboard() {
     byId("leaders-empty").hidden = false;
   }
 }
+function mapQuery() { return "?map=" + selected; }
 async function loadWorld() {
-  if (worldRequest) return;
-  worldRequest = true;
+  const request = ++worldRequest;
+  world = null;
+  byId("join").disabled = true;
   byId("reload-world").disabled = true;
+  byId("map-error").hidden = true;
+  byId("canvas-wrap").classList.add("loading");
+  text("view-label", "Загрузка карты…");
+  for (const btn of mapButtons) {
+    const active = btn.dataset.map === selected;
+    btn.setAttribute("aria-pressed", String(active));
+    if (active) {
+      const name = btn.querySelector("b").textContent;
+      text("map-name", name);
+      document.title = "PORT RUN — " + name;
+    }
+  }
+  text("map-description", descriptions[selected]);
+  setCount(occupancy.get(selected));
   try {
-    world = await json("/api/world");
-    renderer.setWorld(world);
-    byId("map-error").hidden = true;
+    const data = await json("/api/world" + mapQuery());
+    if (request !== worldRequest) return;
+    if ((data.id ?? "port") !== selected) throw Error("Unexpected map");
+    renderer.setWorld(data);
+    world = data;
     byId("join").disabled = connecting;
+    text("view-label", "Обзор карты");
   } catch {
-    world = null;
+    if (request !== worldRequest) return;
+    text("view-label", "Нет связи");
     byId("map-error").hidden = false;
-    byId("join").disabled = true;
   } finally {
-    worldRequest = false;
-    byId("reload-world").disabled = false;
+    if (request === worldRequest) {
+      byId("canvas-wrap").classList.remove("loading");
+      byId("reload-world").disabled = false;
+    }
   }
 }
+for (const btn of mapButtons) {
+  btn.onclick = () => {
+    if (socket || connecting || (btn.dataset.map === selected && world)) return;
+    selected = btn.dataset.map;
+    history.replaceState(null, "", mapQuery());
+    announce("");
+    byId("share-feedback").hidden = true;
+    void loadWorld();
+  };
+}
+byId("share").onclick = async () => {
+  const url = new URL(mapQuery(), location.href).href;
+  try {
+    await navigator.clipboard.writeText(url);
+    byId("share-feedback").hidden = false;
+    clearTimeout(shareTimer);
+    shareTimer = setTimeout(() => byId("share-feedback").hidden = true, 2500);
+  } catch {
+    release();
+    window.prompt("Скопируйте ссылку на карту", url);
+  }
+  if (myId) canvas.focus({preventScroll:true});
+};
 
 function sendInput() {
   if (myId == null || socket?.readyState !== WebSocket.OPEN) return;
@@ -188,10 +252,11 @@ byId("reload-world").onclick = loadWorld;
 
 function setBusy(value) {
   connecting = value;
+  for (const btn of mapButtons) btn.disabled = value;
   nickname.disabled = value;
   byId("join").disabled = value || !world;
   byId("guest").disabled = value;
-  text("join",value ? "Подключение…" : "Войти в город");
+  text("join",value ? "Подключение…" : "Начать смену");
 }
 function showGame(value) {
   byId("lobby").hidden = value;
@@ -199,9 +264,11 @@ function showGame(value) {
   byId("speed-box").hidden = !value;
   byId("car-hud").hidden = !value;
   byId("touch-strip").hidden = !value;
-  text("view-label",value ? "На смене" : "Обзор города");
+  text("view-label",value ? "На смене" : "Обзор карты");
+  text("panel-title", value ? "Диспетчерская" : "Выберите карту");
   if (!value) {
     radio("");
+    listedCargo = "";
     nearPlaque = lastMission = lastRoomSize = undefined;
     byId("plaque-action").hidden = true;
     byId("view-label").parentElement.classList.remove("pursued");
@@ -212,7 +279,7 @@ function showGame(value) {
 function updateFrame({players,mission,patrols = [],cargo = [],weapons = [],shots = []}) {
   if (myId == null) return;
   renderer.setFrame(players,myId,mission,patrols,{cargo,weapons,shots});
-  setCount(players.length);
+  if (onlineCount !== players.length) reportOccupancy(selected, players.length);
   const me = players.find(p => p.id === myId);
   if (!me) return;
   text("driver-name",me.name);
@@ -251,7 +318,7 @@ function updateFrame({players,mission,patrols = [],cargo = [],weapons = [],shots
     listedCargo = cargoKey;
   }
   const distance = s => Math.hypot(me.x-s.x,me.y-s.y);
-  nearPlaque = wrecked ? undefined : plaques.find(plaque => distance(plaque) <= 68);
+  nearPlaque = wrecked ? undefined : (world.plaques ?? plaques).find(plaque => distance(plaque) <= 68);
   byId("plaque-action").hidden = !nearPlaque;
   const pickup = cargo.reduce((best,s) => best && distance(best) <= distance(s) ? best : s,null);
   const stop = mission ? world?.stops.find(s => s.id === mission.target) : pickup;
@@ -280,7 +347,7 @@ function connect(asGuest = false) {
   setBusy(true);
   ++pingGeneration;
   connection("Подключаемся…","");
-  const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+  const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws" + mapQuery());
   socket = ws;
   let explanation = "", intentional = false;
   const timeout = setTimeout(() => {
@@ -295,6 +362,11 @@ function connect(asGuest = false) {
     let m;
     try { m = JSON.parse(data); } catch { return; }
     if (m.type === "welcome") {
+      if ((m.map ?? "port") !== selected) {
+        explanation = "Карта на сервере обновилась. Перезагрузите страницу.";
+        ws.close();
+        return;
+      }
       clearTimeout(timeout);
       myId = m.id;
       previousDeliveries = undefined;
@@ -318,7 +390,7 @@ function connect(asGuest = false) {
     else if (m.type === "error") {
       explanation = m.message || "Не удалось войти в город.";
       if (m.code === "in_use") byId("guest").hidden = false;
-      if (m.code === "full") setCount(10);
+      if (m.code === "full") reportOccupancy(selected, 10);
       ws.close();
     }
   };

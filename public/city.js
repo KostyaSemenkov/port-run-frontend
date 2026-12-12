@@ -1,4 +1,6 @@
 import { plaques } from "./demo.js";
+import { paintNeon, neonTile } from "./neon.js";
+import { paintPolar, polarTile } from "./polar.js";
 
 // The terrain is painted once at world resolution. Moving entities use the same
 // world coordinates as the server, independent of screen size and pixel density.
@@ -284,17 +286,24 @@ function waterTile() {
   return tile;
 }
 
-function terrainLayer(world) {
+const art = {box, polygon, line, circle, stencil, randomSeed, paintBuilding, paintTree, paintRoads};
+const themes = {
+  port: {paint: paintLand, tile: waterTile, mini: ['#293b3a','#415450','#70817a'], sign: '#77d0c0'},
+  neon: {paint: paintNeon, tile: neonTile, mini: ['#10142e','#382960','#56639e'], sign: '#ff5da9'},
+  polar: {paint: paintPolar, tile: polarTile, mini: ['#2b4a61','#517288','#84a4b8'], sign: '#90d8ff'},
+};
+
+function terrainLayer(world, theme) {
   const layer=document.createElement('canvas'), margin=160;
   layer.width=world.width+margin*2; layer.height=world.height+margin*2;
   const c=layer.getContext('2d');
-  c.translate(margin,margin); paintLand(c,world);
-  for (const plaque of plaques) {
+  c.translate(margin,margin); theme.paint(c,world,art);
+  for (const plaque of world.plaques ?? plaques) {
     const {x,y,title,caption}=plaque;
     box(c,"rgba(17,34,39,.32)",x-64,y-25,134,37);
     box(c,"#a4ad97",x-67,y-29,134,37);
     box(c,"#223b3c",x-65,y-27,130,33);
-    box(c,"#77d0c0",x-65,y-27,4,33);
+    box(c,theme.sign,x-65,y-27,4,33);
     stencil(c,title,x+2,y-14,12,"#e7e9be","center");
     stencil(c,caption,x+2,y-2,8,"#9cbbb0","center");
   }
@@ -383,19 +392,19 @@ function weaponBeacon(c,item) {
   c.restore();
 }
 
-function miniBase(w) {
+function miniBase(w, [ground, buildings, roads]) {
   const m=document.createElement('canvas');m.width=240;m.height=Math.round(240*w.height/w.width);
   const c=m.getContext('2d');c.scale(m.width/w.width,m.height/w.height);
-  box(c,'#293b3a',0,0,w.width,w.height);
-  for(const b of w.buildings)box(c,'#415450',b.x,b.y,b.w,b.h);
-  for(const x of w.roadsX)box(c,'#70817a',x-w.roadWidth*.30,0,w.roadWidth*.60,w.height);
-  for(const y of w.roadsY)box(c,'#70817a',0,y-w.roadWidth*.30,w.width,w.roadWidth*.60);
+  box(c,ground,0,0,w.width,w.height);
+  for(const b of w.buildings)box(c,buildings,b.x,b.y,b.w,b.h);
+  for(const x of w.roadsX)box(c,roads,x-w.roadWidth*.30,0,w.roadWidth*.60,w.height);
+  for(const y of w.roadsY)box(c,roads,0,y-w.roadWidth*.30,w.width,w.roadWidth*.60);
   return m;
 }
 
 export function createRenderer(canvas) {
   const c=canvas.getContext('2d',{alpha:false});
-  const water=c.createPattern(waterTile(),'repeat');
+  let water='#20302e';
   let world=null,terrain=null,mini=null,mission=null,myId=null;
   let cargo=[],weapons=[],shots=[];
   let cw=0,ch=0,pixel=1,request=0,previous=0,camera=null,observerMode=true,destroyed=false;
@@ -444,14 +453,14 @@ export function createRenderer(canvas) {
     c.fillStyle=water;c.fillRect(0,0,cw,ch);
     if(world) {
       const me=entities.get(myId),preview=!me;
-      const zoom=preview?clamp(cw/965,.54,1.15):clamp(cw/770,.76,1.35);
+      const zoom=preview?clamp(Math.min(cw/965,ch/490),.3,1.15):clamp(cw/770,.76,1.35);
       const blend=1-Math.exp(-20*dt);
       for(const group of [entities,patrols]) for(const p of group.values()) {
         p.x=lerp(p.x,p.target.x,blend);p.y=lerp(p.y,p.target.y,blend);
         p.angle=angleLerp(p.angle,p.target.angle,blend);
       }
-      const tx=preview ? 318+Math.sin(now*.000062)*24 : me.x;
-      const ty=preview ? world.roadsY[1]+Math.sin(now*.000047)*26 : me.y;
+      const tx=preview ? (world.preview?.x ?? 318)+Math.sin(now*.000062)*24 : me.x;
+      const ty=preview ? (world.preview?.y ?? world.roadsY[1])+Math.sin(now*.000047)*26 : me.y;
       if(!camera || preview!==observerMode) camera={x:tx,y:ty};
       observerMode=preview;
       const follow=1-Math.exp(-9*dt);
@@ -513,7 +522,10 @@ export function createRenderer(canvas) {
   request=requestAnimationFrame(draw);
   return {
     setWorld(w){
-      const newTerrain=terrainLayer(w), newMini=miniBase(w);
+      const theme=themes[w.id ?? 'port'];
+      const newTerrain=terrainLayer(w,theme), newMini=miniBase(w,theme.mini);
+      water=c.createPattern(theme.tile(),'repeat');
+      if (terrain) terrain.layer.width=0;
       world=w;terrain=newTerrain;mini=newMini;camera=null;
     },
     setFrame(players,id,task,patrolFrame=[],objects={}){
