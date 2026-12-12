@@ -50,7 +50,8 @@
           <div class="speed" id="speed-box" hidden><span id="speed">0</span><small id="speed-unit">км/ч</small></div>
         </div>
         <div class="stage-foot">
-          <div class="view-mode"><span class="view-bullet"></span><b id="map-status">Карта района</b></div>
+          <div class="view-mode"><span class="view-bullet"></span><b id="map-status">Зоны сдачи</b></div>
+          <button type="button" class="quiet" id="map-open" title="Открыть карту района (M)" aria-haspopup="dialog" disabled><kbd>M</kbd> Карта</button>
           <button type="button" class="expand" id="expand" aria-label="Развернуть карту" title="Развернуть карту"><span class="expand-icon" aria-hidden="true"></span><span id="expand-text">Развернуть</span></button>
         </div>
         <div class="touch-strip" id="touch-strip" hidden aria-label="Сенсорное управление">
@@ -90,11 +91,12 @@
             <div class="driver-row"><h3 id="driver-name">Курьер</h3><button type="button" id="leave" class="quiet small">Выйти</button></div>
             <div class="totals"><div><b id="score">0</b><span>Очки</span></div><div><b id="deliveries">0</b><span>Доставки</span></div></div>
             <div class="contract">
-              <div class="contract-title"><span>Грузы на карте</span><span id="cargo-count">3</span></div>
-              <ul id="cargo-list" class="cargo-list"></ul>
               <h4 id="objective">Получение задания…</h4>
               <p id="objective-details"></p>
               <span class="reward" id="reward"></span>
+              <div class="contract-title"><span>Грузы на карте</span><span id="cargo-count">3</span></div>
+              <ul id="cargo-list" class="cargo-list"></ul>
+              <button type="button" id="zones-open" aria-haspopup="dialog"><i class="zone-symbol"></i> Зоны сдачи на карте</button>
             </div>
           </div>
           <p role="status" aria-live="polite" id="feedback" class="feedback" hidden></p>
@@ -107,11 +109,43 @@
     </div>
     <div class="key-guide" aria-label="Клавиши управления"><span><kbd>WASD</kbd><b>Движение</b></span><span><kbd>Пробел</kbd><b>Огонь</b></span><span><kbd>Shift</kbd><b>Тормоз</b></span><span><kbd>E</kbd><b>Груз / машина</b></span></div>
   </main>
+  <dialog id="atlas" aria-labelledby="atlas-name">
+    <div class="atlas-body">
+      <header class="driver-row"><h2 id="atlas-name"></h2>
+        <button id="map-close" type="button" class="quiet" aria-label="Закрыть карту">✕</button>
+      </header>
+      <div class="atlas-layout">
+        <div class="atlas-chart">
+          <div id="atlas-columns" aria-hidden="true"></div>
+          <div id="atlas-rows" aria-hidden="true"></div>
+          <div id="atlas-plot">
+            <canvas id="atlas-base" width="1280" aria-hidden="true"></canvas>
+            <svg id="atlas-line" aria-hidden="true"><line stroke="#79f0db" stroke-width="3" stroke-dasharray="6 6" vector-effect="non-scaling-stroke"/></svg>
+            <div id="atlas-items"></div>
+            <div id="atlas-zones"></div>
+            <span id="atlas-player" aria-label="Вы" hidden></span>
+          </div>
+        </div>
+        <div class="atlas-guide">
+          <h3>Зоны сдачи</h3>
+          <ol id="atlas-list"></ol>
+          <p id="atlas-hint"></p>
+        </div>
+      </div>
+      <div id="atlas-key" hidden>
+        <span><i class="you-symbol"></i>Вы</span><span><i class="zone-symbol"></i>Сдача</span>
+        <span><i class="parcel-symbol"></i>Груз</span><span><i class="smg-symbol"></i>Автомат</span>
+        <span><i class="machinegun-symbol"></i>Пулемёт</span>
+      </div>
+    </div>
+  </dialog>
   <dialog id="help">
     <div class="dialog-body"><div class="driver-row"><h2>Управление</h2><button id="help-close" type="button" class="quiet" aria-label="Закрыть">✕</button></div>
-      <p>Любой игрок может забрать один из трёх грузов. Жёлтые метки показывают грузы, бирюзовая — вашу зону доставки. Подъедьте к значку оружия, чтобы повысить скорострельность машины.</p>
+      <p>Жёлтые метки показывают грузы, бирюзовые ромбы — пять зон сдачи. Заберите груз клавишей E и следуйте за бирюзовой стрелкой. Сдать груз можно только в подсвеченной зоне. Нажмите E внутри круга.</p>
+      <p>Новый груз появляется в другом секторе сразу после подбора. Улучшение машины возвращается через 12 секунд в новом месте. Чтобы подобрать его, проедьте через значок.</p>
       <p>Каждый второй заказ рискованный. За него платят больше. Если патруль догонит вас с грузом, придётся забрать новый заказ.</p>
-      <dl><div><dt><kbd>W</kbd> <kbd>S</kbd> / <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Газ и задний ход</dd></div>
+      <dl><div><dt><kbd>M</kbd></dt><dd>Карта района. Её также можно открыть нажатием на мини-карту.</dd></div>
+      <div><dt><kbd>W</kbd> <kbd>S</kbd> / <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Газ и задний ход</dd></div>
       <div><dt><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd></dt><dd>Нажмите коротко, чтобы поправить курс. Удерживайте для плавного поворота.</dd></div>
       <div><dt><kbd>Пробел</kbd></dt><dd>Стрелять по направлению машины</dd></div><div><dt><kbd>Shift</kbd></dt><dd>Тормоз</dd></div><div><dt><kbd>E</kbd></dt><dd>Забрать или сдать груз у метки. В другом месте — выйти или сесть в свою машину.</dd></div></dl>
       <p>Пешком используйте те же клавиши движения. На сенсорном экране кнопки появятся под картой.</p>
