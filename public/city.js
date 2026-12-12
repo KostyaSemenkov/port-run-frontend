@@ -367,17 +367,59 @@ function updateTracks(tracks,frame) {
   for(const id of tracks.keys())if(!seen.has(id))tracks.delete(id);
 }
 
-function missionBeacon(c,x,y,phase,t) {
-  const color=phase==='dropoff'?AQUA:GOLD;
+function cargoBeacon(c,x,y,t) {
   c.save(); c.translate(x,y);
-  c.fillStyle=phase==='dropoff'?'rgba(93,232,210,.16)':'rgba(255,192,99,.17)';
+  c.fillStyle='rgba(255,192,99,.17)';
   c.beginPath(); c.arc(0,0,20,0,TAU); c.fill();
-  c.strokeStyle=color;c.lineWidth=2;
+  c.strokeStyle=GOLD;c.lineWidth=2;
   for(let i=0;i<4;i++){c.beginPath();c.arc(0,0,21,i*Math.PI/2+.1,i*Math.PI/2+1.12);c.stroke();}
   const bob=Math.sin(t*0.003)*2;
   c.translate(0,-25+bob);
   polygon(c,'#273b3a',[-11,-10,11,-10,11,7,0,14,-11,7]);
-  box(c,color,-6,-5,12,10);box(c,'#634e35',-1,-5,2,4);
+  box(c,GOLD,-6,-5,12,10);box(c,'#634e35',-1,-5,2,4);
+  c.restore();
+}
+
+function diamond(c,x,y,r,color) {
+  polygon(c,color,[x,y-r,x+r,y,x,y+r,x-r,y]);
+}
+
+function deliveryZone(c,stop,active,now) {
+  // Match the server's interaction radius. Draw the pad below cars and names.
+  const radius=52, ink='#102f34', pulse=.5+.5*Math.sin(now*.005);
+  c.save();
+  c.translate(stop.x,stop.y);
+  circle(c,active?'#13dcb34a':'#136a6a55',0,0,radius);
+  c.strokeStyle=ink; c.lineWidth=active?7:4; c.stroke();
+  c.strokeStyle=AQUA; c.lineWidth=active?4:2;
+  if (!active) c.setLineDash([12,5]);
+  c.stroke();
+  if (active) {
+    c.beginPath();
+    c.arc(0,0,radius+4+7*pulse,0,TAU);
+    c.strokeStyle='#e7fffb'; c.lineWidth=2; c.stroke();
+    for(let i=0;i<4;i++) {
+      c.rotate(Math.PI/2);
+      polygon(c,ink,[-10,-48,10,-48,0,-36]);
+      polygon(c,AQUA,[-7,-47,7,-47,0,-39]);
+    }
+    box(c,ink,-57,-88,114,24);
+    box(c,AQUA,-55,-86,110,20);
+    stencil(c,'СДАТЬ ЗДЕСЬ',10,-75,13,ink,'center');
+    box(c,ink,-48,-83,2,15);
+    for(let row=0; row<3; row++) for(let col=0; col<4; col++) {
+      box(c,(row+col)%2?ink:'#fff',-46+col*3,-83+row*3,3,3);
+    }
+  }
+  diamond(c,0,0,active?25:17,ink);
+  diamond(c,0,0,active?21:15,AQUA);
+  if(active) {
+    line(c,ink,4,-9,0,-3,6); line(c,ink,4,-4,6,9,-7);
+  } else {
+    diamond(c,0,0,11,ink);
+    box(c,ink,-27,21,54,17);
+    stencil(c,'СДАЧА',0,30,12,AQUA,'center');
+  }
   c.restore();
 }
 
@@ -402,25 +444,84 @@ function miniBase(w, [ground, buildings, roads]) {
   return m;
 }
 
+// Project the objective onto the screen edge. If an overlay covers it, slide
+// the pointer to the nearest free edge of the overlay without changing its bearing.
+function waypointArrow(c,x,y,delivery,width,height,obstacles) {
+  const pad=delivery?23:18;
+  const dx=x-width/2, dy=y-height/2;
+  const zoom=Math.min(1,(width/2-pad)/Math.max(1,Math.abs(dx)),(height/2-pad)/Math.max(1,Math.abs(dy)));
+  const tx=width/2+dx*zoom, ty=height/2+dy*zoom;
+  const clear=(px,py)=>obstacles.every(r=>px<=r.left-pad||px>=r.right+pad||py<=r.top-pad||py>=r.bottom+pad);
+  let ax=tx, ay=ty;
+  if (!clear(tx,ty)) {
+    // On a narrow screen the radio and the minimap may block adjacent edges.
+    // Keep the car clear even if the pointer has to move around both overlays.
+    const xs=[tx,pad,width-pad], ys=[ty,pad,height-pad];
+    for (const r of obstacles) {
+      xs.push(r.left-pad,r.right+pad);
+      ys.push(r.top-pad,r.bottom+pad);
+    }
+    let best=Infinity;
+    for (const px of xs) for (const py of ys) {
+      if (px<pad || px>width-pad || py<pad || py>height-pad || !clear(px,py)) continue;
+      if (Math.hypot(px-width/2,py-height/2)<pad+40) continue;
+      const distance=(px-tx)**2+(py-ty)**2;
+      if (distance<best) { best=distance; ax=px; ay=py; }
+    }
+    if (!Number.isFinite(best)) return;
+  } else if (zoom===1) return;
+  c.save();
+  c.translate(ax,ay);
+  c.rotate(Math.atan2(dy,dx));
+  if (delivery) {
+    circle(c,'#082b30',0,0,20);
+    circle(c,AQUA,0,0,17);
+    polygon(c,'#082b30',[-9,-10,12,0,-9,10,-4,0]);
+  } else {
+    circle(c,'#283b39',0,0,13);
+    polygon(c,GOLD,[-5,-6,7,0,-5,6,-2,0]);
+  }
+  c.restore();
+}
+
 export function createRenderer(canvas) {
   const c=canvas.getContext('2d',{alpha:false});
   let water='#20302e';
   let world=null,terrain=null,mini=null,mission=null,myId=null;
-  let cargo=[],weapons=[],shots=[];
+  let cargo=[],weapons=[],shots=[],deliveryStops=[];
   let cw=0,ch=0,pixel=1,request=0,previous=0,camera=null,observerMode=true,destroyed=false;
   const entities=new Map();
   const patrols=new Map();
+  let miniBounds;
   function resize() {
     cw=Math.max(1,canvas.clientWidth);ch=Math.max(1,canvas.clientHeight);
     pixel=clamp(window.devicePixelRatio || 1,1,2);
     canvas.width=Math.round(cw*pixel);canvas.height=Math.round(ch*pixel);
   }
   const observer=new ResizeObserver(resize);observer.observe(canvas);resize();
-  function miniMap(me,target) {
-    const mw=cw<500?83:120,mh=Math.round(mw*world.height/world.width);
+  const overlays=canvas.parentElement?.querySelectorAll('.map-label,.car-hud,.speed,.plaque-action,.radio-note') ?? [];
+  let hud=[];
+  const hudObserver=new ResizeObserver(()=>{
+    const origin=canvas.getBoundingClientRect();
+    hud=Array.from(overlays).filter(el=>!el.hidden).map(el=>{
+      const r=el.getBoundingClientRect();
+      return {left:r.left-origin.left,right:r.right-origin.left,top:r.top-origin.top,bottom:r.bottom-origin.top};
+    });
+  });
+  hudObserver.observe(canvas);
+  for (const element of overlays) hudObserver.observe(element);
+  function miniMap(me,target,now) {
+    const mw=Math.round(cw<500?clamp((cw-180)/2,72,100):clamp(cw*.18,120,176));
+    const mh=Math.round(mw*world.height/world.width);
     const x=12,y=ch-mh-14,scale=mw/world.width;
     box(c,'#19282a',x-3,y-3,mw+6,mh+6);box(c,'#82938c',x-1,y-1,mw+2,mh+2);
     c.drawImage(mini,x,y,mw,mh);
+    if (target&&me) {
+      c.save();
+      c.setLineDash([3,3]);
+      line(c,AQUA,1.5,x+me.x*scale,y+me.y*scale,x+target.x*scale,y+target.y*scale);
+      c.restore();
+    }
     for(const patrol of patrols.values()) {
       const tx=x+patrol.x*scale,ty=y+patrol.y*scale;
       box(c,patrol.target.chasing===myId?'#ff765e':'#8fcdfa',tx-2,ty-2,4,4);
@@ -433,18 +534,28 @@ export function createRenderer(canvas) {
       const color=item.weapon==='machinegun'?'#ff8b67':'#b6cbff';
       box(c,color,tx-2,ty-1,5,2); box(c,color,tx,ty,2,3);
     }
-    if(target&&mission) {
-      const tx=x+target.x*scale,ty=y+target.y*scale;
-      polygon(c,mission.phase==='dropoff'?AQUA:GOLD,[tx,ty-4,tx+4,ty,tx,ty+4,tx-4,ty]);
-    }
     for(const entity of entities.values()) {
       if(entity===me)continue;
       circle(c,entity.target.color,x+entity.x*scale,y+entity.y*scale,2.1);
+    }
+    for (const stop of deliveryStops) {
+      const tx=x+stop.x*scale,ty=y+stop.y*scale;
+      const size=mw<110?4:5;
+      if (stop===target) {
+        circle(c,'#103a3c',tx,ty,size+3+Math.sin(now*.005));
+        c.strokeStyle='#fff'; c.lineWidth=1.5; c.stroke();
+        diamond(c,tx,ty,size+1,AQUA);
+      } else {
+        diamond(c,tx,ty,size+1.5,'#07212a');
+        diamond(c,tx,ty,size,AQUA);
+        diamond(c,tx,ty,size-2,'#07212a');
+      }
     }
     if(me){
       c.save();c.translate(x+me.x*scale,y+me.y*scale);c.rotate(me.angle);
       polygon(c,'#102321',[-4,-4,7,0,-4,4]);polygon(c,'#fff5d5',[-3,-3,5,0,-3,3]);c.restore();
     }
+    return {left:x-3,top:y-3,right:x+mw+3,bottom:y+mh+3};
   }
   function draw(now) {
     if(destroyed)return;
@@ -470,9 +581,9 @@ export function createRenderer(canvas) {
       c.imageSmoothingEnabled=false;
       c.fillStyle=water;c.fillRect(-ox/zoom,-oy/zoom,cw/zoom,ch/zoom);
       c.drawImage(terrain.layer,-terrain.margin,-terrain.margin);
-      const target=mission?world.stops.find(s=>s.id===mission.target):null;
-      for(const stop of cargo) missionBeacon(c,stop.x,stop.y,'pickup',now);
-      if(target) missionBeacon(c,target.x,target.y,'dropoff',now);
+      const target=mission?deliveryStops.find(s=>s.id===mission.target):null;
+      for(const stop of deliveryStops) deliveryZone(c,stop,stop===target,now);
+      for(const stop of cargo) cargoBeacon(c,stop.x,stop.y,now);
       for(const item of weapons) weaponBeacon(c,item);
       for(const patrol of patrols.values())patrolCar(c,patrol,now);
       for(const p of entities.values()) {
@@ -506,27 +617,29 @@ export function createRenderer(canvas) {
       }
       const nearbyCargo=me&&cargo.reduce((best,s)=>best&&Math.hypot(me.x-best.x,me.y-best.y)<=Math.hypot(me.x-s.x,me.y-s.y)?best:s,null);
       const waypoint=target||nearbyCargo;
-      if(waypoint&&me) {
-        const dx=waypoint.x*zoom+ox-cw/2,dy=waypoint.y*zoom+oy-ch/2;
-        const limitX=Math.max(1,cw/2-34),limitY=Math.max(1,ch/2-40);
-        if(Math.abs(dx)>limitX||Math.abs(dy)>limitY){
-          const ratio=Math.min(limitX/Math.max(1,Math.abs(dx)),limitY/Math.max(1,Math.abs(dy)));
-          c.save();c.translate(cw/2+dx*ratio,ch/2+dy*ratio);c.rotate(Math.atan2(dy,dx));
-          circle(c,'#283b39',0,0,13);polygon(c,target?AQUA:GOLD,[-5,-6,7,0,-5,6,-2,0]);c.restore();
-        }
+      miniBounds=miniMap(me,target,now);
+      if(waypoint&&me&&Math.hypot(me.x-waypoint.x,me.y-waypoint.y)>52) {
+        waypointArrow(c,waypoint.x*zoom+ox,waypoint.y*zoom+oy,Boolean(target),cw,ch,[miniBounds,...hud]);
       }
-      if(me)miniMap(me,target);
     }
     request=requestAnimationFrame(draw);
   }
   request=requestAnimationFrame(draw);
   return {
+    onMiniMap(x,y) {
+      return miniBounds && x>=miniBounds.left && x<=miniBounds.right && y>=miniBounds.top && y<=miniBounds.bottom;
+    },
+    paintOverview(ctx) {
+      ctx.drawImage(terrain.layer,terrain.margin,terrain.margin,world.width,world.height,
+                    0,0,ctx.canvas.width,ctx.canvas.height);
+    },
     setWorld(w){
       const theme=themes[w.id ?? 'port'];
       const newTerrain=terrainLayer(w,theme), newMini=miniBase(w,theme.mini);
       water=c.createPattern(theme.tile(),'repeat');
       if (terrain) terrain.layer.width=0;
       world=w;terrain=newTerrain;mini=newMini;camera=null;
+      deliveryStops=w.stops.filter(s=>w.deliveryStops.includes(s.id));
     },
     setFrame(players,id,task,patrolFrame=[],objects={}){
       myId=id; mission=task;
@@ -534,6 +647,6 @@ export function createRenderer(canvas) {
       updateTracks(entities,players);
       updateTracks(patrols,patrolFrame);
     },
-    destroy(){destroyed=true;cancelAnimationFrame(request);observer.disconnect();entities.clear();patrols.clear();terrain=null;mini=null;}
+    destroy(){destroyed=true;cancelAnimationFrame(request);observer.disconnect();hudObserver.disconnect();entities.clear();patrols.clear();terrain=null;mini=null;}
   };
 }

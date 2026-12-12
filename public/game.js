@@ -1,9 +1,11 @@
 import { createRenderer } from "./city.js";
+import { createAtlas } from "./atlas.js";
 import { plaques } from "./demo.js";
 
 const byId = (id) => document.getElementById(id);
 const canvas = byId("city");
 const renderer = createRenderer(canvas);
+const atlas = createAtlas(renderer);
 const form = byId("join-form");
 const nickname = byId("nickname");
 const help = byId("help");
@@ -128,6 +130,7 @@ function mapQuery() { return "?map=" + selected; }
 async function loadWorld() {
   const request = ++worldRequest;
   world = null;
+  byId("map-open").disabled = true;
   byId("join").disabled = true;
   byId("reload-world").disabled = true;
   byId("map-error").hidden = true;
@@ -149,7 +152,10 @@ async function loadWorld() {
     if (request !== worldRequest) return;
     if ((data.id ?? "port") !== selected) throw Error("Unexpected map");
     renderer.setWorld(data);
+    atlas.setWorld(data);
+    atlas.update(null,null,[],[]);
     world = data;
+    byId("map-open").disabled = false;
     byId("join").disabled = connecting;
     text("view-label", "Обзор карты");
   } catch {
@@ -189,7 +195,7 @@ byId("share").onclick = async () => {
 
 function sendInput() {
   if (myId == null || socket?.readyState !== WebSocket.OPEN) return;
-  const message = {type:"input", ...emptyInput};
+  const message = {type:"input", ...emptyInput, brake:atlas.open};
   for (const key of held.values()) message[key] = true;
   socket.send(JSON.stringify(message));
 }
@@ -206,7 +212,31 @@ function release() {
   sendInput();
   document.querySelectorAll(".is-held").forEach(el => el.classList.remove("is-held"));
 }
+function toggleAtlas() {
+  if (atlas.open) {
+    atlas.close();
+  } else if (world && !connecting && !help.open) {
+    atlas.show();
+    release();
+  }
+}
+byId("map-open").onclick = byId("map-close").onclick = byId("zones-open").onclick = toggleAtlas;
+byId("atlas").addEventListener("close", () => {
+  release();
+  if (myId) canvas.focus({preventScroll:true});
+});
+byId("atlas").addEventListener("click", ev => { if (ev.target === byId("atlas")) atlas.close(); });
+canvas.addEventListener("click", ev => {
+  if (renderer.onMiniMap(ev.offsetX,ev.offsetY)) toggleAtlas();
+});
 window.addEventListener("keydown",ev => {
+  if (ev.code === "KeyM" && !ev.repeat && !ev.ctrlKey && !ev.altKey && !ev.metaKey &&
+      !ev.target.closest?.("input,textarea")) {
+    ev.preventDefault();
+    toggleAtlas();
+    return;
+  }
+  if (atlas.open) return;
   if (ev.code === "Escape" && document.body.classList.contains("expanded") && !help.open) {
     expand(false); return;
   }
@@ -267,12 +297,15 @@ function showGame(value) {
   text("view-label",value ? "На смене" : "Обзор карты");
   text("panel-title", value ? "Диспетчерская" : "Выберите карту");
   if (!value) {
+    if (atlas.open) atlas.close();
+    atlas.update(null,null,[],[]);
     radio("");
     listedCargo = "";
     nearPlaque = lastMission = lastRoomSize = undefined;
     byId("plaque-action").hidden = true;
     byId("view-label").parentElement.classList.remove("pursued");
-    text("map-status","Карта района");
+    text("map-status","Зоны сдачи");
+    byId("map-status").parentElement.classList.remove("pickup");
     renderer.setFrame([],null,null,[]);
   }
 }
@@ -282,6 +315,7 @@ function updateFrame({players,mission,patrols = [],cargo = [],weapons = [],shots
   if (onlineCount !== players.length) reportOccupancy(selected, players.length);
   const me = players.find(p => p.id === myId);
   if (!me) return;
+  atlas.update(me,mission,cargo,weapons);
   text("driver-name",me.name);
   text("score",number.format(me.score));
   text("deliveries",number.format(me.deliveries));
@@ -323,14 +357,17 @@ function updateFrame({players,mission,patrols = [],cargo = [],weapons = [],shots
   const pickup = cargo.reduce((best,s) => best && distance(best) <= distance(s) ? best : s,null);
   const stop = mission ? world?.stops.find(s => s.id === mission.target) : pickup;
   const canAct = !wrecked && stop && distance(stop) <= 52;
+  const zone = mission ? world.deliveryStops.indexOf(mission.target) + 1 : 0;
+  byId("map-status").parentElement.classList.toggle("pickup",!mission);
+  byId("objective").parentElement.classList.toggle("delivering",Boolean(mission));
   const nearCar = me.mode === "foot" && Math.hypot(me.x-me.carX,me.y-me.carY)<=54;
   const pursued = patrols.some(p => p.chasing === myId);
   byId("view-label").parentElement.classList.toggle("pursued",pursued);
   text("view-label",wrecked ? "Машина выбыла" : pursued ? "Погоня" : driving ? "За рулём" : "Пешком");
-  text("map-status",wrecked ? "Возвращение в город…" : canAct ? (mission ? "E · Сдать груз" : "E · Забрать груз") : nearCar ? "E · Сесть в машину" : stop ? (mission ? "Доставка · " : "Ближайший груз · ") + stop.name : "Свободное перемещение");
+  text("map-status",wrecked ? "Возвращение в город…" : canAct ? (mission ? "E · Сдать груз" : "E · Забрать груз") : nearCar ? "E · Сесть в машину" : stop ? (mission ? "Сдача №" + zone + " · " : "Ближайший груз · ") + stop.name : "Свободное перемещение");
   text("reward",mission ? "+" + number.format(mission.reward) + " оч." : "");
   text("objective",mission ? "Доставить груз" : "Забрать любой груз");
-  text("objective-details",stop ? stop.name + (mission?.risky ? " · Рискованный заказ" : "") + (canAct ? " · Нажмите E" : "") : "");
+  text("objective-details",stop ? (zone ? "Зона №" + zone + " · " : "") + stop.name + (mission?.risky ? " · Рискованный заказ" : "") + (canAct ? " · Нажмите E" : "") : "");
 }
 
 function connect(asGuest = false) {
