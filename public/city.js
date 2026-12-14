@@ -484,11 +484,36 @@ function waypointArrow(c,x,y,delivery,width,height,obstacles) {
   c.restore();
 }
 
+function roadGuidance(c, route, me) {
+  if (!me || !route.length) return;
+  c.save();
+  c.lineJoin='round';
+  c.lineCap='round';
+  c.beginPath();
+  for (const p of route) c.lineTo(p.x,p.y);
+  c.strokeStyle='#0e383a80'; c.lineWidth=7; c.stroke();
+  c.strokeStyle='#79f0db99'; c.lineWidth=3; c.stroke();
+  // Space chevrons from the next turn so they stay fixed on the asphalt.
+  for (let i=1;i<route.length;i++) {
+    const a=route[i-1], b=route[i], dx=b.x-a.x, dy=b.y-a.y;
+    const length=Math.hypot(dx,dy);
+    for (let d=i===route.length-1?78:27;d<length-18;d+=64) {
+      const x=b.x-dx*d/length, y=b.y-dy*d/length;
+      if (Math.hypot(me.x-x,me.y-y)<40) continue;
+      c.save(); c.translate(x,y); c.rotate(Math.atan2(dy,dx));
+      polygon(c,'#10383b',[-8,-9,7,0,-8,9,-8,3,-3,0,-8,-3]);
+      polygon(c,AQUA,[-6,-6,4,0,-6,6,-6,3,-1,0,-6,-3]);
+      c.restore();
+    }
+  }
+  c.restore();
+}
+
 export function createRenderer(canvas) {
   const c=canvas.getContext('2d',{alpha:false});
   let water='#20302e';
   let world=null,terrain=null,mini=null,mission=null,myId=null;
-  let cargo=[],weapons=[],shots=[],deliveryStops=[];
+  let cargo=[],weapons=[],shots=[],deliveryStops=[],route=[];
   let cw=0,ch=0,pixel=1,request=0,previous=0,camera=null,observerMode=true,destroyed=false;
   const entities=new Map();
   const patrols=new Map();
@@ -516,10 +541,13 @@ export function createRenderer(canvas) {
     const x=12,y=ch-mh-14,scale=mw/world.width;
     box(c,'#19282a',x-3,y-3,mw+6,mh+6);box(c,'#82938c',x-1,y-1,mw+2,mh+2);
     c.drawImage(mini,x,y,mw,mh);
-    if (target&&me) {
+    if (route.length) {
       c.save();
-      c.setLineDash([3,3]);
-      line(c,AQUA,1.5,x+me.x*scale,y+me.y*scale,x+target.x*scale,y+target.y*scale);
+      c.lineJoin='round'; c.lineCap='round';
+      c.beginPath();
+      for (const p of route) c.lineTo(x+p.x*scale,y+p.y*scale);
+      c.strokeStyle='#072c32'; c.lineWidth=mw<110?4:5; c.stroke();
+      c.strokeStyle=AQUA; c.lineWidth=mw<110?2:2.8; c.stroke();
       c.restore();
     }
     for(const patrol of patrols.values()) {
@@ -581,6 +609,7 @@ export function createRenderer(canvas) {
       c.imageSmoothingEnabled=false;
       c.fillStyle=water;c.fillRect(-ox/zoom,-oy/zoom,cw/zoom,ch/zoom);
       c.drawImage(terrain.layer,-terrain.margin,-terrain.margin);
+      roadGuidance(c,route,me);
       const target=mission?deliveryStops.find(s=>s.id===mission.target):null;
       for(const stop of deliveryStops) deliveryZone(c,stop,stop===target,now);
       for(const stop of cargo) cargoBeacon(c,stop.x,stop.y,now);
@@ -616,7 +645,7 @@ export function createRenderer(canvas) {
         stencil(c,name,px,py-21,11,id===myId?'#fff0c1':'#e0ece3','center');
       }
       const nearbyCargo=me&&cargo.reduce((best,s)=>best&&Math.hypot(me.x-best.x,me.y-best.y)<=Math.hypot(me.x-s.x,me.y-s.y)?best:s,null);
-      const waypoint=target||nearbyCargo;
+      const waypoint=target ? route[1] : nearbyCargo;
       miniBounds=miniMap(me,target,now);
       if(waypoint&&me&&Math.hypot(me.x-waypoint.x,me.y-waypoint.y)>52) {
         waypointArrow(c,waypoint.x*zoom+ox,waypoint.y*zoom+oy,Boolean(target),cw,ch,[miniBounds,...hud]);
@@ -643,7 +672,7 @@ export function createRenderer(canvas) {
     },
     setFrame(players,id,task,patrolFrame=[],objects={}){
       myId=id; mission=task;
-      ({cargo=[],weapons=[],shots=[]}=objects);
+      ({cargo=[],weapons=[],shots=[],route=[]}=objects);
       updateTracks(entities,players);
       updateTracks(patrols,patrolFrame);
     },

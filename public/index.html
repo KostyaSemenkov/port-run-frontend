@@ -120,7 +120,10 @@
           <div id="atlas-rows" aria-hidden="true"></div>
           <div id="atlas-plot">
             <canvas id="atlas-base" width="1280" aria-hidden="true"></canvas>
-            <svg id="atlas-line" aria-hidden="true"><line stroke="#79f0db" stroke-width="3" stroke-dasharray="6 6" vector-effect="non-scaling-stroke"/></svg>
+            <svg id="atlas-line" aria-hidden="true" fill="none" stroke-linejoin="round" stroke-linecap="round">
+              <polyline stroke="#072c32" stroke-width="7" vector-effect="non-scaling-stroke"/>
+              <polyline stroke="#79f0db" stroke-width="3.5" vector-effect="non-scaling-stroke"/>
+            </svg>
             <div id="atlas-items"></div>
             <div id="atlas-zones"></div>
             <span id="atlas-player" aria-label="Вы" hidden></span>
@@ -141,7 +144,7 @@
   </dialog>
   <dialog id="help">
     <div class="dialog-body"><div class="driver-row"><h2>Управление</h2><button id="help-close" type="button" class="quiet" aria-label="Закрыть">✕</button></div>
-      <p>Жёлтые метки показывают грузы, бирюзовые ромбы — пять зон сдачи. Заберите груз клавишей E и следуйте за бирюзовой стрелкой. Сдать груз можно только в подсвеченной зоне. Нажмите E внутри круга.</p>
+      <p>Жёлтые метки показывают грузы, бирюзовые ромбы — пять зон сдачи. Заберите груз клавишей E и следуйте по бирюзовому маршруту. Если пропустите поворот, навигатор пересчитает путь. Нажмите E внутри подсвеченного круга.</p>
       <p>Новый груз появляется в другом секторе сразу после подбора. Улучшение машины возвращается через 12 секунд в новом месте. Чтобы подобрать его, проедьте через значок.</p>
       <p>Каждый второй заказ рискованный. За него платят больше. Если патруль догонит вас с грузом, придётся забрать новый заказ.</p>
       <dl><div><dt><kbd>M</kbd></dt><dd>Карта района. Её также можно открыть нажатием на мини-карту.</dd></div>
