@@ -2,7 +2,7 @@
 export function createAtlas(renderer) {
   const el = id => document.getElementById(id);
   const dialog = el('atlas'), plot = el('atlas-plot'), player = el('atlas-player');
-  const base = el('atlas-base'), route = el('atlas-line').querySelector('line');
+  const base = el('atlas-base'), lines = el('atlas-line').querySelectorAll('polyline');
   const markers = el('atlas-zones'), list = el('atlas-list'), items = el('atlas-items');
   let world, zones, current, previousItems, painted = false;
 
@@ -25,6 +25,7 @@ export function createAtlas(renderer) {
     world = data;
     zones = world.deliveryStops.map(id => world.stops.find(s => s.id === id));
     plot.style.aspectRatio = world.width + '/' + world.height;
+    el('atlas-line').setAttribute('viewBox', '0 0 ' + world.width + ' ' + world.height);
     el('atlas-name').textContent = world.name;
     markers.replaceChildren();
     list.replaceChildren();
@@ -45,7 +46,7 @@ export function createAtlas(renderer) {
       renderer.paintOverview(base.getContext('2d'));
       painted = true;
     }
-    const {me, mission, cargo, weapons} = current;
+    const {me, mission, cargo, weapons, route} = current;
     const target = zones.find(s => s.id === mission?.target);
     const key = JSON.stringify([Boolean(me), mission?.target, cargo, weapons]);
     if (key !== previousItems) {
@@ -62,28 +63,21 @@ export function createAtlas(renderer) {
       }));
       el('atlas-key').hidden = !me;
       player.hidden = !me;
-      route.style.display = target ? '' : 'none';
-      if (target) {
-        route.setAttribute('x2', target.x / world.width * 100 + '%');
-        route.setAttribute('y2', target.y / world.height * 100 + '%');
-      }
       el('atlas-hint').textContent = target
         ? 'Сдайте груз в выделенной зоне. Внутри круга нажмите E.'
         : 'Заберите груз клавишей E. Здесь подсветится нужная зона сдачи.';
     }
+    const points = route.map(p => p.x + ',' + p.y).join(' ');
+    for (const line of lines) line.setAttribute('points', points);
     if (me) {
       place(player,me);
       player.style.rotate = me.angle + 'rad';
-      if (target) {
-        route.setAttribute('x1', player.style.left);
-        route.setAttribute('y1', player.style.top);
-      }
     }
   }
   return {
     setWorld,
-    update(me, mission, cargo, weapons) {
-      current = {me, mission, cargo, weapons};
+    update(me, mission, cargo, weapons, route = []) {
+      current = {me, mission, cargo, weapons, route};
       draw();
     },
     get open() { return dialog.open; },

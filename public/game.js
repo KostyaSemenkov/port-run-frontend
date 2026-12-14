@@ -1,5 +1,6 @@
 import { createRenderer } from "./city.js";
 import { createAtlas } from "./atlas.js";
+import { createNavigation } from "./navigation.js";
 import { plaques } from "./demo.js";
 
 const byId = (id) => document.getElementById(id);
@@ -32,7 +33,7 @@ const descriptions = {
 const occupancy = new Map();
 const requestedMap = new URLSearchParams(location.search).get("map");
 let selected = mapButtons.some(btn => btn.dataset.map === requestedMap) ? requestedMap : "port";
-let shareTimer;
+let shareTimer, navigate;
 
 function stored(area,key) { try { return window[area].getItem("portrun." + key); } catch { return null; } }
 function store(area,key,value) { try { window[area].setItem("portrun." + key,value); } catch { /* Storage is optional for this session. */ } }
@@ -152,6 +153,7 @@ async function loadWorld() {
     if (request !== worldRequest) return;
     if ((data.id ?? "port") !== selected) throw Error("Unexpected map");
     renderer.setWorld(data);
+    navigate = createNavigation(data);
     atlas.setWorld(data);
     atlas.update(null,null,[],[]);
     world = data;
@@ -311,11 +313,13 @@ function showGame(value) {
 }
 function updateFrame({players,mission,patrols = [],cargo = [],weapons = [],shots = []}) {
   if (myId == null) return;
-  renderer.setFrame(players,myId,mission,patrols,{cargo,weapons,shots});
   if (onlineCount !== players.length) reportOccupancy(selected, players.length);
   const me = players.find(p => p.id === myId);
   if (!me) return;
-  atlas.update(me,mission,cargo,weapons);
+  const destination = mission && world.stops.find(s => s.id === mission.target);
+  const route = navigate(me,destination);
+  renderer.setFrame(players,myId,mission,patrols,{cargo,weapons,shots,route});
+  atlas.update(me,mission,cargo,weapons,route);
   text("driver-name",me.name);
   text("score",number.format(me.score));
   text("deliveries",number.format(me.deliveries));
@@ -355,7 +359,7 @@ function updateFrame({players,mission,patrols = [],cargo = [],weapons = [],shots
   nearPlaque = wrecked ? undefined : (world.plaques ?? plaques).find(plaque => distance(plaque) <= 68);
   byId("plaque-action").hidden = !nearPlaque;
   const pickup = cargo.reduce((best,s) => best && distance(best) <= distance(s) ? best : s,null);
-  const stop = mission ? world?.stops.find(s => s.id === mission.target) : pickup;
+  const stop = destination || pickup;
   const canAct = !wrecked && stop && distance(stop) <= 52;
   const zone = mission ? world.deliveryStops.indexOf(mission.target) + 1 : 0;
   byId("map-status").parentElement.classList.toggle("pickup",!mission);
