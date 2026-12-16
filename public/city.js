@@ -1,6 +1,7 @@
 import { plaques } from "./demo.js";
 import { paintNeon, neonTile } from "./neon.js";
 import { paintPolar, polarTile } from "./polar.js";
+import { createMotion } from "./motion.js";
 
 // The terrain is painted once at world resolution. Moving entities use the same
 // world coordinates as the server, independent of screen size and pixel density.
@@ -11,8 +12,6 @@ const AQUA = '#79f0db';
 const GOLD = '#ffc66c';
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const lerp = (a, b, weight) => a + (b - a) * weight;
-const angleLerp = (a, b, weight) =>
-  a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * weight;
 
 function randomSeed(seed) {
   let state = seed >>> 0;
@@ -356,17 +355,6 @@ function patrolCar(c,p,now) {
   c.restore();
 }
 
-function updateTracks(tracks,frame) {
-  const seen=new Set();
-  for(const p of frame){
-    seen.add(p.id);
-    const old=tracks.get(p.id);
-    if(!old||Math.hypot(p.x-old.x,p.y-old.y)>240)tracks.set(p.id,{x:p.x,y:p.y,angle:p.angle,target:p});
-    else old.target=p;
-  }
-  for(const id of tracks.keys())if(!seen.has(id))tracks.delete(id);
-}
-
 function cargoBeacon(c,x,y,t) {
   c.save(); c.translate(x,y);
   c.fillStyle='rgba(255,192,99,.17)';
@@ -484,13 +472,14 @@ function waypointArrow(c,x,y,delivery,width,height,obstacles) {
   c.restore();
 }
 
-function roadGuidance(c, route, me) {
+function roadGuidance(c, route, me, visible) {
   if (!me || !route.length) return;
   c.save();
   c.lineJoin='round';
   c.lineCap='round';
   c.beginPath();
-  for (const p of route) c.lineTo(p.x,p.y);
+  c.moveTo(me.x,me.y);
+  for (let i=1;i<route.length;i++) c.lineTo(route[i].x,route[i].y);
   c.strokeStyle='#0e383a80'; c.lineWidth=7; c.stroke();
   c.strokeStyle='#79f0db99'; c.lineWidth=3; c.stroke();
   // Space chevrons from the next turn so they stay fixed on the asphalt.
@@ -499,7 +488,7 @@ function roadGuidance(c, route, me) {
     const length=Math.hypot(dx,dy);
     for (let d=i===route.length-1?78:27;d<length-18;d+=64) {
       const x=b.x-dx*d/length, y=b.y-dy*d/length;
-      if (Math.hypot(me.x-x,me.y-y)<40) continue;
+      if (!visible(x,y,12) || Math.hypot(me.x-x,me.y-y)<40) continue;
       c.save(); c.translate(x,y); c.rotate(Math.atan2(dy,dx));
       polygon(c,'#10383b',[-8,-9,7,0,-8,9,-8,3,-3,0,-8,-3]);
       polygon(c,AQUA,[-6,-6,4,0,-6,6,-6,3,-1,0,-6,-3]);
@@ -515,13 +504,18 @@ export function createRenderer(canvas) {
   let world=null,terrain=null,mini=null,mission=null,myId=null;
   let cargo=[],weapons=[],shots=[],deliveryStops=[],route=[];
   let cw=0,ch=0,pixel=1,request=0,previous=0,camera=null,observerMode=true,destroyed=false;
-  const entities=new Map();
-  const patrols=new Map();
+  let paused=false;
+  const motion=createMotion();
+  const {players:entities,patrols}=motion;
   let miniBounds;
   function resize() {
     cw=Math.max(1,canvas.clientWidth);ch=Math.max(1,canvas.clientHeight);
-    pixel=clamp(window.devicePixelRatio || 1,1,2);
-    canvas.width=Math.round(cw*pixel);canvas.height=Math.round(ch*pixel);
+    // Keep high DPI on small displays without drawing an entire 4K buffer.
+    pixel=Math.min(window.devicePixelRatio || 1,2,Math.sqrt(2400000/(cw*ch)));
+    const width=Math.round(cw*pixel),height=Math.round(ch*pixel);
+    if(canvas.width!==width || canvas.height!==height) {
+      canvas.width=width; canvas.height=height;
+    }
   }
   const observer=new ResizeObserver(resize);observer.observe(canvas);resize();
   const overlays=canvas.parentElement?.querySelectorAll('.map-label,.car-hud,.speed,.plaque-action,.radio-note') ?? [];
@@ -545,7 +539,8 @@ export function createRenderer(canvas) {
       c.save();
       c.lineJoin='round'; c.lineCap='round';
       c.beginPath();
-      for (const p of route) c.lineTo(x+p.x*scale,y+p.y*scale);
+      if (me) c.moveTo(x+me.x*scale,y+me.y*scale);
+      for (let i=1;i<route.length;i++) c.lineTo(x+route[i].x*scale,y+route[i].y*scale);
       c.strokeStyle='#072c32'; c.lineWidth=mw<110?4:5; c.stroke();
       c.strokeStyle=AQUA; c.lineWidth=mw<110?2:2.8; c.stroke();
       c.restore();
@@ -586,42 +581,46 @@ export function createRenderer(canvas) {
     return {left:x-3,top:y-3,right:x+mw+3,bottom:y+mh+3};
   }
   function draw(now) {
-    if(destroyed)return;
-    const dt=Math.min(.09,(now-previous)/1000);previous=now;
+    if(destroyed || paused)return;
+    if (now-previous>250) camera=null;
+    const dt=clamp((now-previous)/1000,0,.09);previous=now;
     c.setTransform(pixel,0,0,pixel,0,0);
-    c.fillStyle=water;c.fillRect(0,0,cw,ch);
+    if(!world) { c.fillStyle=water; c.fillRect(0,0,cw,ch); }
     if(world) {
       const me=entities.get(myId),preview=!me;
       const zoom=preview?clamp(Math.min(cw/965,ch/490),.3,1.15):clamp(cw/770,.76,1.35);
-      const blend=1-Math.exp(-20*dt);
-      for(const group of [entities,patrols]) for(const p of group.values()) {
-        p.x=lerp(p.x,p.target.x,blend);p.y=lerp(p.y,p.target.y,blend);
-        p.angle=angleLerp(p.angle,p.target.angle,blend);
-      }
+      motion.sample(now);
       const tx=preview ? (world.preview?.x ?? 318)+Math.sin(now*.000062)*24 : me.x;
       const ty=preview ? (world.preview?.y ?? world.roadsY[1])+Math.sin(now*.000047)*26 : me.y;
-      if(!camera || preview!==observerMode) camera={x:tx,y:ty};
+      if(!camera || preview!==observerMode || Math.hypot(camera.x-tx,camera.y-ty)>200) camera={x:tx,y:ty};
       observerMode=preview;
       const follow=1-Math.exp(-9*dt);
       camera.x=lerp(camera.x,tx,follow);camera.y=lerp(camera.y,ty,follow);
-      const ox=Math.round(cw/2-camera.x*zoom),oy=Math.round(ch/2-camera.y*zoom);
+      const ox=cw/2-camera.x*zoom,oy=ch/2-camera.y*zoom;
+      const left=-ox/zoom,top=-oy/zoom,right=left+cw/zoom,bottom=top+ch/zoom;
+      const visible=(x,y,r)=>x+r>=left && x-r<=right && y+r>=top && y-r<=bottom;
       c.save();c.translate(ox,oy);c.scale(zoom,zoom);
-      c.imageSmoothingEnabled=false;
-      c.fillStyle=water;c.fillRect(-ox/zoom,-oy/zoom,cw/zoom,ch/zoom);
-      c.drawImage(terrain.layer,-terrain.margin,-terrain.margin);
-      roadGuidance(c,route,me);
+      if(left<1 || top<1 || right>world.width-1 || bottom>world.height-1) {
+        c.fillStyle=water;c.fillRect(left-1,top-1,cw/zoom+2,ch/zoom+2);
+      }
+      const x0=Math.floor(left)-1, y0=Math.floor(top)-1;
+      const w=Math.ceil(right)-x0+1, h=Math.ceil(bottom)-y0+1;
+      c.drawImage(terrain.layer,x0+terrain.margin,y0+terrain.margin,w,h,x0,y0,w,h);
+      roadGuidance(c,route,me,visible);
       const target=mission?deliveryStops.find(s=>s.id===mission.target):null;
-      for(const stop of deliveryStops) deliveryZone(c,stop,stop===target,now);
-      for(const stop of cargo) cargoBeacon(c,stop.x,stop.y,now);
-      for(const item of weapons) weaponBeacon(c,item);
-      for(const patrol of patrols.values())patrolCar(c,patrol,now);
+      for(const stop of deliveryStops) if(visible(stop.x,stop.y,90)) deliveryZone(c,stop,stop===target,now);
+      for(const stop of cargo) if(visible(stop.x,stop.y,40)) cargoBeacon(c,stop.x,stop.y,now);
+      for(const item of weapons) if(visible(item.x,item.y,16)) weaponBeacon(c,item);
+      for(const patrol of patrols.values()) if(visible(patrol.x,patrol.y,70)) patrolCar(c,patrol,now);
       for(const p of entities.values()) {
         const t=p.target;
-        if(t.mode==='foot'){
-          car(c,t.carX,t.carY,t.carAngle,t.hit?'#ffe9d6':t.color,false);
-          walker(c,{...t,x:p.x,y:p.y,angle:p.angle});
-        }else car(c,p.x,p.y,p.angle,t.hp===0?'#364249':t.hit?'#ffe9d6':t.color,Math.abs(t.speed)>6);
         const x=t.mode==='foot'?t.carX:p.x, y=t.mode==='foot'?t.carY:p.y;
+        const showCar=visible(x,y,70);
+        if(t.mode==='foot'){
+          if(showCar) car(c,x,y,t.carAngle,t.hit?'#ffe9d6':t.color,false);
+          if(visible(p.x,p.y,12)) walker(c,{...t,x:p.x,y:p.y,angle:p.angle});
+        }else if(showCar) car(c,x,y,p.angle,t.hp===0?'#364249':t.hit?'#ffe9d6':t.color,Math.abs(t.speed)>6);
+        if(!showCar) continue;
         if(t.shield) {
           c.strokeStyle='rgba(180,237,251,.63)';
           c.lineWidth=1;
@@ -630,13 +629,14 @@ export function createRenderer(canvas) {
         for(let i=0;i<4;i++) box(c,i<t.hp?'#86ddbb':'#633f3a',x-11+i*6,y+14,4,2);
       }
       for(const shot of shots) {
+        if(!visible(shot.x,shot.y,18)) continue;
         c.save(); c.translate(shot.x,shot.y); c.rotate(shot.angle);
         box(c,'#f3a44d',-16,-1,15,2); box(c,'#fff6ba',-4,-1.5,6,3);
         c.restore();
       }
       c.restore();
       for(const [id,p] of entities){
-        const px=Math.round(p.x*zoom+ox),py=Math.round(p.y*zoom+oy);
+        const px=p.x*zoom+ox,py=p.y*zoom+oy;
         if(px<0||py<0||px>cw||py>ch)continue;
         const name=id===myId?'ВЫ':p.target.name;
         c.font='bold 11px Consolas, monospace';
@@ -655,6 +655,12 @@ export function createRenderer(canvas) {
   }
   request=requestAnimationFrame(draw);
   return {
+    setPaused(value) {
+      if(paused===value || destroyed) return;
+      paused=value;
+      if(paused) cancelAnimationFrame(request);
+      else request=requestAnimationFrame(draw);
+    },
     onMiniMap(x,y) {
       return miniBounds && x>=miniBounds.left && x<=miniBounds.right && y>=miniBounds.top && y<=miniBounds.bottom;
     },
@@ -668,14 +674,15 @@ export function createRenderer(canvas) {
       water=c.createPattern(theme.tile(),'repeat');
       if (terrain) terrain.layer.width=0;
       world=w;terrain=newTerrain;mini=newMini;camera=null;
+      motion.clear();
       deliveryStops=w.stops.filter(s=>w.deliveryStops.includes(s.id));
     },
     setFrame(players,id,task,patrolFrame=[],objects={}){
       myId=id; mission=task;
       ({cargo=[],weapons=[],shots=[],route=[]}=objects);
-      updateTracks(entities,players);
-      updateTracks(patrols,patrolFrame);
+      if (id==null) motion.clear();
+      else motion.push(players,patrolFrame,performance.now());
     },
-    destroy(){destroyed=true;cancelAnimationFrame(request);observer.disconnect();hudObserver.disconnect();entities.clear();patrols.clear();terrain=null;mini=null;}
+    destroy(){destroyed=true;cancelAnimationFrame(request);observer.disconnect();hudObserver.disconnect();motion.clear();terrain=null;mini=null;}
   };
 }

@@ -219,11 +219,13 @@ function toggleAtlas() {
     atlas.close();
   } else if (world && !connecting && !help.open) {
     atlas.show();
+    renderer.setPaused(true);
     release();
   }
 }
 byId("map-open").onclick = byId("map-close").onclick = byId("zones-open").onclick = toggleAtlas;
 byId("atlas").addEventListener("close", () => {
+  renderer.setPaused(atlas.open);
   release();
   if (myId) canvas.focus({preventScroll:true});
 });
